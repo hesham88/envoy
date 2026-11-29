@@ -1,5 +1,6 @@
-// Facebook profile and cover, and the LinkedIn company banner, drawn from the Envoy mark.
-// Usage: node scripts/make-social-images.mjs (writes docs/img/social/*.png)
+// Facebook profile and cover, the LinkedIn company banner and the YouTube channel banner, drawn
+// from the Envoy mark.
+// Usage: node scripts/make-social-images.mjs [file.png ...] (writes docs/img/social/*.png; all by default)
 import './lib/scratch.mjs';
 import { chromium } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
@@ -102,10 +103,40 @@ const pages = {
     </div>`,
     ),
   ],
+
+  // 2560×1440, YouTube's channel art. TVs show all of it, desktops a 2560×423 strip through the
+  // middle, phones only the central 1546×423 "safe area": the mark, name and slogan stay inside it.
+  'youtube-banner.png': [
+    2560,
+    1440,
+    base(
+      2560,
+      1440,
+      `
+    <svg class="bg" width="2560" height="1440">
+      ${[0, 1, 2, 3, 4, 5, 6].map((i) => wave(2560, 990 + i * 18, 24, 4, i % 2 ? '#7d95ff' : '#3dffb0', 0.12, 1.3)).join('')}
+      ${[0, 1, 2, 3, 4, 5, 6].map((i) => wave(2560, 340 + i * 18, 24, 3, i % 2 ? '#3dffb0' : '#7d95ff', 0.08, 1.2)).join('')}
+      ${rosette(300, 720, 330, 33, 100, '#3dffb0', 0.13, 1.2)}
+      ${rosette(2260, 720, 330, 33, 100, '#7d95ff', 0.17, 1.2)}
+      ${rosette(1280, 720, 760, 38, 230, '#7d95ff', 0.05, 1.1)}
+    </svg>
+    <div style="position:absolute;left:507px;width:1546px;top:509px;height:423px;display:flex;align-items:center;justify-content:center;gap:56px">
+      ${mark(190)}
+      <div style="display:flex;flex-direction:column;gap:22px">
+        <span style="font:600 58px/1 'IBM Plex Sans';letter-spacing:-.02em">Envoy</span>
+        <h1 style="font-size:84px;line-height:1"><span class="nw">Ask the cloud.</span> <span class="nw g">Keep your secrets.</span></h1>
+        <p style="margin:0;font-size:30px;color:#a9a6cc" class="nw">Your private details become tags on your device: ${tag('[LANDLORD]', '#7d95ff')} ${tag('[RENT]', '#3dffb0')}</p>
+      </div>
+    </div>`,
+    ),
+  ],
 };
 
+// Only the files named on the command line (all of them if none), so the others stay byte-identical.
+const only = process.argv.slice(2);
 const b = await chromium.launch({ channel: 'chrome', headless: true });
 for (const [file, [w, h, html]] of Object.entries(pages)) {
+  if (only.length && !only.includes(file)) continue;
   const p = await b.newPage({ viewport: { width: w, height: h } });
   await p.setContent(html, { waitUntil: 'networkidle' });
   await p.evaluate(() => document.fonts.ready);
