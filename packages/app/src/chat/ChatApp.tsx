@@ -18,6 +18,7 @@ import {
   Plus,
   History,
   ScrollText,
+  Globe,
   ShieldCheck,
   Square,
   WifiOff,
@@ -28,6 +29,7 @@ import {
   answer,
   composeOutbound,
   networkLog,
+  SEARCH_MODEL,
   StoppedError,
   type AnalyzeProgress,
 } from '@envoy/ai';
@@ -68,6 +70,7 @@ import { HistoryDialog } from './History';
 import { PrivateModeGuide, type ChromePage } from './PrivateModeGuide';
 import { RecordedRun } from './RecordedRun';
 import { WiretapPane } from './WiretapPane';
+import { WebSources } from './WebSources';
 import { SampleCards } from './SampleCards';
 import { sampleFromUrl } from './samples';
 import { buildWiretap } from './wiretap';
@@ -87,6 +90,8 @@ interface Turn {
   session: SessionState;
   progress: AnalyzeProgress | null;
   localOnly: boolean;
+  /** The person turned on web search for this turn's cloud step. */
+  webSearch?: boolean;
   startedAt: number;
   /** The message itself was the document (no attachment). */
   inline: boolean;
@@ -220,11 +225,14 @@ export function ChatApp({
 }: ChatAppProps) {
   const panel = layout === 'panel';
   const [turns, setTurns] = useState<Turn[]>([]);
+  const turnsRef = useRef(turns);
+  turnsRef.current = turns;
   const [doc, setDoc] = useState<SessionDoc | null>(null);
   const [draft, setDraft] = useState('');
   const [attachError, setAttachError] = useState<string | null>(null);
   const [imageNote, setImageNote] = useState<string | null>(null);
   const [localOnly, setLocalOnly] = useState(false);
+  const [webSearch, setWebSearch] = useState(false);
   const vault = useVault();
   // History is opt-in: answered chats are saved (encrypted) only after the person turns it on.
   const [keepHistory, setKeepHistory] = usePref(PREF_KEYS.keepHistory, ON_OFF);
@@ -388,6 +396,7 @@ export function ChatApp({
         session: { ...start, question: message },
         progress: null,
         localOnly,
+        webSearch: webSearch && !localOnly,
         inline,
         startedAt: Date.now(),
       },
@@ -494,21 +503,32 @@ export function ChatApp({
         ...(selectedIds ? { selectedIds } : {}),
         signal: f.controller.signal,
         onRequest: () => (f.sent = true),
+        webSearch: turnsRef.current.find((t) => t.id === id)?.webSearch === true,
       });
       if (f.controller.signal.aborted) return;
       // The cloud step fell back to the device: find out why, so the answer can say so.
-      const result = answered.lighter
-        ? {
-            ...answered,
-            cloudProblem: (await runtime.diagnoseCloud?.().catch(() => undefined))?.message,
-          }
-        : answered.usedFallbackModel
+      const searchedResult = answered.grounding
+        ? { ...answered, cloudModelUsed: SEARCH_MODEL }
+        : answered.webSearchProblem
           ? {
               ...answered,
-              cloudModelUsed: runtime.settings.fastCloudModel,
-              cloudProblem: `${runtime.settings.cloudModel} ${FALLBACK_TEXT[answered.fallbackCause ?? 'other']}, so ${runtime.settings.fastCloudModel} answered instead.`,
+              cloudProblem: `Web search ${FALLBACK_TEXT[answered.webSearchProblem]}, so this answer uses the excerpt only.`,
             }
-          : answered;
+          : null;
+      const result = searchedResult
+        ? searchedResult
+        : answered.lighter
+          ? {
+              ...answered,
+              cloudProblem: (await runtime.diagnoseCloud?.().catch(() => undefined))?.message,
+            }
+          : answered.usedFallbackModel
+            ? {
+                ...answered,
+                cloudModelUsed: runtime.settings.fastCloudModel,
+                cloudProblem: `${runtime.settings.cloudModel} ${FALLBACK_TEXT[answered.fallbackCause ?? 'other']}, so ${runtime.settings.fastCloudModel} answered instead.`,
+              }
+            : answered;
       dispatch({ type: 'ANSWER_DONE', result });
     } catch (e) {
       // Stopped: STOP already updated the turn, and there is nothing to diagnose.
@@ -1000,6 +1020,17 @@ export function ChatApp({
                   >
                     Local only
                   </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={webSearch && !localOnly}
+                    disabled={localOnly}
+                    onClick={() => setWebSearch((v) => !v)}
+                    title={`Let the cloud step also search Google (${SEARCH_MODEL}). Off: it answers from your attachment only. Only the masked excerpt you approve is sent either way.`}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] disabled:opacity-40 ${webSearch && !localOnly ? 'border-cloud/60 bg-cloud-tint text-cloud-on-tint' : 'border-line text-muted hover:text-ink'}`}
+                  >
+                    <Globe size={13} aria-hidden="true" /> Web search
+                  </button>
                   {runtime.setFastCloud && (
                     <div
                       role="radiogroup"
@@ -1220,11 +1251,15 @@ function TurnView({
               onHold={onHold}
               onRelease={onRelease}
               localOnly={turn.localOnly}
+              webSearch={turn.webSearch === true}
               handoff={handoff}
             />
           )}
         {s.phase === 'answered' && s.result && (
           <AnswerBubble session={s} startedAt={turn.startedAt} />
+        )}
+        {s.phase === 'answered' && s.result?.grounding && (
+          <WebSources grounding={s.result.grounding} />
         )}
         {(s.phase === 'analyzing' || s.phase === 'sending' || s.phase === 'held') && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-line px-4 py-2.5 text-[13.5px] text-muted">
@@ -1275,8 +1310,10 @@ function Approval({
   onHold,
   onRelease,
   localOnly,
+  webSearch,
   handoff,
 }: {
+  webSearch: boolean;
   handoff: { url: string } | null;
   session: SessionState;
   dispatch: (a: SessionAction) => void;
@@ -1420,6 +1457,19 @@ function Approval({
           This question needs cloud reasoning, which this build of the extension doesn't call.
           Continue in Envoy on the web: paste the same text there, and it runs the same on-device
           check and shows you this excerpt again before anything is sent.
+        </p>
+      )}
+      {webSearch && session.phase !== 'held' && (
+        <p
+          role="note"
+          className="m-0 flex items-start gap-2 rounded-[12px] border border-cloud/50 bg-cloud-tint/30 px-4 py-3 text-[14px] leading-relaxed text-ink"
+        >
+          <Globe size={16} aria-hidden="true" className="mt-0.5 flex-none text-cloud" />
+          <span>
+            <b>Web search is on.</b> {SEARCH_MODEL} may also search Google to answer. It sees only
+            the masked excerpt below, so any search carries tags at most. The answer lists its
+            sources.
+          </span>
         </p>
       )}
       {session.phase !== 'held' && (

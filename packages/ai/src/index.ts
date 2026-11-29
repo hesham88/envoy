@@ -22,6 +22,13 @@ export {
 } from './device-guard';
 export { networkLog, type NetworkEntry } from './network-log';
 export {
+  createSearchModel,
+  SEARCH_MODEL,
+  citeReply,
+  type Grounding,
+  type WebSource,
+} from './grounding';
+export {
   analyze,
   answer,
   buildReasonPrompt,

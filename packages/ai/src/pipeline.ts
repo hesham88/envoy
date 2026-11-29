@@ -4,6 +4,7 @@
  * Without the on-device model it runs in Basic protection: rules only, zero model calls.
  */
 import { InferenceSource, type GenerativeModel } from 'firebase/ai';
+import { citeReply, type Grounding } from './grounding';
 import {
   assignTags,
   buildDetectPrompt,
@@ -53,6 +54,8 @@ export interface Deps {
    * up): the fast cloud model, which itself falls back to the device.
    */
   reasonFallback?: GenerativeModel;
+  /** Cloud only, with Google Search: used for a turn only when the person turns web search on. */
+  searchModel?: GenerativeModel;
 }
 
 export interface Analysis {
@@ -412,9 +415,12 @@ export async function analyze(
   };
 }
 
-export function buildReasonPrompt(approvedOutbound: string): string {
+export function buildReasonPrompt(approvedOutbound: string, webSearch = false): string {
+  const source = webSearch
+    ? 'using the excerpt, and Google Search only for general facts it lacks (laws, rates, definitions). Never search for a tag in square brackets'
+    : 'using only the excerpt';
   return `## Instructions
-Do what the user asks, using only the excerpt.
+Do what the user asks, ${source}.
 - If they ask a question, start with a one-sentence answer, then explain briefly.
 - If they ask you to write something (a reply, an email, a summary), write it in full, ready to send.
 Keep every tag in square brackets exactly as written. ${CLOUD_EXPRESSION_INSTRUCTION}
@@ -457,6 +463,8 @@ export async function answer(
     signal?: AbortSignal;
     /** Called the moment the approved excerpt is handed to the network. */
     onRequest?: () => void;
+    /** The person turned on web search: the cloud may also search Google (deps.searchModel). */
+    webSearch?: boolean;
   } = {},
 ): Promise<{
   text: string;
@@ -469,6 +477,10 @@ export async function answer(
   usedFallbackModel?: boolean;
   /** Why the chosen model didn't answer: its daily quota, it was busy, or something else. */
   fallbackCause?: FallbackCause;
+  /** Web search was used: what was searched, the sources cited, and Google's Search Suggestions. */
+  grounding?: Grounding;
+  /** Web search was asked for but refused (quota, busy, not allowed), so the excerpt alone answered. */
+  webSearchProblem?: FallbackCause;
   receipt: Receipt;
 }> {
   const shared = new Set(opts.sharedTags ?? []);
@@ -504,67 +516,90 @@ export async function answer(
     return { text: r.text, spans: [], source: 'on_device', lighter: false, receipt };
   }
 
-  const prompt = buildReasonPrompt(approvedOutbound);
+  let prompt = buildReasonPrompt(approvedOutbound);
   const started = performance.now();
   // In the same queue as private steps, so it never runs while a private step's tripwire is up.
   let res;
   let usedFallbackModel = false;
   let fallbackCause: FallbackCause | undefined;
   let requestLeft = false;
-  const ask = (model: GenerativeModel) =>
+  const ask = (model: GenerativeModel, p = prompt) =>
     inAiQueue(() => {
       if (opts.signal?.aborted) throw stoppedError();
       requestLeft = true;
       opts.onRequest?.();
       return opts.signal
-        ? model.generateContent(prompt, { signal: opts.signal })
-        : model.generateContent(prompt);
+        ? model.generateContent(p, { signal: opts.signal })
+        : model.generateContent(p);
     });
-  try {
-    res = await ask(deps.models.reason);
-  } catch (e) {
-    if (opts.signal?.aborted) {
-      // Stopped mid-flight: the excerpt had left, so the ledger shows it; the reply is discarded.
-      if (requestLeft)
-        networkLog.record({
-          at: Date.now(),
-          step: 'reason',
-          target: 'cloud',
-          blocked: false,
-          payload: prompt,
-          stopped: true,
-        });
-      throw stoppedError();
-    }
-    if (!deps.reasonFallback) throw e;
-    fallbackCause = fallbackCauseOf(e);
-    // The refused request still left the device (masked, guard-checked): the ledger shows it.
-    networkLog.record({
-      at: Date.now(),
-      step: 'reason',
-      target: 'cloud',
-      blocked: false,
-      payload: prompt,
-      refused: true,
-    });
+  // Web search, when the person asked for it. Refused: the excerpt alone answers, and it says so.
+  let searched = false;
+  let webSearchProblem: FallbackCause | undefined;
+  if (opts.webSearch && deps.searchModel) {
+    const webPrompt = buildReasonPrompt(approvedOutbound, true);
     try {
-      res = await ask(deps.reasonFallback);
-    } catch (e2) {
+      res = await ask(deps.searchModel, webPrompt);
+      prompt = webPrompt;
+      searched = true;
+    } catch (e) {
+      networkLog.record({
+        at: Date.now(),
+        step: 'reason',
+        target: 'cloud',
+        blocked: false,
+        payload: webPrompt,
+        ...(opts.signal?.aborted ? { stopped: true } : { refused: true }),
+      });
+      if (opts.signal?.aborted) throw stoppedError();
+      webSearchProblem = fallbackCauseOf(e);
+    }
+  }
+  if (!res)
+    try {
+      res = await ask(deps.models.reason);
+    } catch (e) {
       if (opts.signal?.aborted) {
-        networkLog.record({
-          at: Date.now(),
-          step: 'reason',
-          target: 'cloud',
-          blocked: false,
-          payload: prompt,
-          stopped: true,
-        });
+        // Stopped mid-flight: the excerpt had left, so the ledger shows it; the reply is discarded.
+        if (requestLeft)
+          networkLog.record({
+            at: Date.now(),
+            step: 'reason',
+            target: 'cloud',
+            blocked: false,
+            payload: prompt,
+            stopped: true,
+          });
         throw stoppedError();
       }
-      throw e2;
+      if (!deps.reasonFallback) throw e;
+      fallbackCause = fallbackCauseOf(e);
+      // The refused request still left the device (masked, guard-checked): the ledger shows it.
+      networkLog.record({
+        at: Date.now(),
+        step: 'reason',
+        target: 'cloud',
+        blocked: false,
+        payload: prompt,
+        refused: true,
+      });
+      try {
+        res = await ask(deps.reasonFallback);
+      } catch (e2) {
+        if (opts.signal?.aborted) {
+          networkLog.record({
+            at: Date.now(),
+            step: 'reason',
+            target: 'cloud',
+            blocked: false,
+            payload: prompt,
+            stopped: true,
+          });
+          throw stoppedError();
+        }
+        throw e2;
+      }
+      usedFallbackModel = true;
     }
-    usedFallbackModel = true;
-  }
   const ms = Math.round(performance.now() - started);
   const source =
     res.response.inferenceSource === InferenceSource.ON_DEVICE ? 'on_device' : 'in_cloud';
@@ -575,7 +610,11 @@ export async function answer(
     blocked: false,
     payload: prompt,
   });
-  const reply = res.response.text();
+  const raw = res.response.text();
+  const cited = searched
+    ? citeReply(raw, res.response.candidates?.[0]?.groundingMetadata)
+    : { text: raw, grounding: undefined };
+  const reply = raw;
   // What came back over the wire: masked text and {{EXPR}}s, before anything is restored.
   if (source === 'in_cloud')
     networkLog.record({
@@ -587,7 +626,7 @@ export async function answer(
       direction: 'in',
     });
   steps.push({ step: 'reason', source, ms });
-  const restored = restoreAnswer(reply, analysis.tags);
+  const restored = restoreAnswer(cited.text, analysis.tags);
   const receipt = buildReceipt({
     entities: analysis.entities,
     outbound: source === 'in_cloud' ? approvedOutbound : null,
@@ -604,6 +643,8 @@ export async function answer(
     source,
     lighter: source === 'on_device',
     ...(usedFallbackModel ? { usedFallbackModel: true, fallbackCause } : {}),
+    ...(cited.grounding ? { grounding: cited.grounding } : {}),
+    ...(webSearchProblem ? { webSearchProblem } : {}),
     receipt,
   };
 }
