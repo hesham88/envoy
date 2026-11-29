@@ -12,6 +12,8 @@ import {
   ImageOff,
   Lock,
   Mic,
+  PanelLeftClose,
+  PanelLeftOpen,
   Paperclip,
   Plus,
   History,
@@ -34,7 +36,9 @@ import {
   Logo,
   ModeChip,
   RestoredText,
+  DISCLAIMER,
   SecurityFibers,
+  SocialLinks,
   StatusPill,
   TaggedText,
   UvRing,
@@ -123,6 +127,7 @@ const newChatId = () => `c-${Date.now().toString(36)}-${Math.random().toString(3
 
 const RULES_KEY = 'envoy.rules.v1';
 const ON_OFF = ['on', 'off'] as const;
+const RAIL = ['open', 'closed'] as const;
 const PASTE_AS_FILE = 1500;
 const PRIVATE_EMAIL =
   'Hi, I am Mona Adel (mona.adel@example.com, +20 100 555 0192). Write a polite reply to my landlord Karim Fathy saying I can pay EGP 8,500 on 1 March 2026.';
@@ -223,6 +228,11 @@ export function ChatApp({
   const vault = useVault();
   // History is opt-in: answered chats are saved (encrypted) only after the person turns it on.
   const [keepHistory, setKeepHistory] = usePref(PREF_KEYS.keepHistory, ON_OFF);
+  // The side panel: open on wide screens, folded on tablets, until the person chooses.
+  const [railPref, setRail] = usePref(PREF_KEYS.rail, RAIL);
+  const railOpen = railPref
+    ? railPref === 'open'
+    : typeof window === 'undefined' || window.innerWidth >= 1100;
   // Rules live in the encrypted vault (the extension passes its own store). Plain localStorage rules
   // from earlier versions are moved into the vault once, then removed.
   const vaultRules = useMemo<RulesStore | undefined>(
@@ -630,72 +640,115 @@ export function ChatApp({
         if (f) void attach(f);
       }}
     >
-      {/* ---------- rail ---------- */}
+      {/* ---------- rail (folds to icons; the choice is remembered on this device) ---------- */}
       <aside
+        id="envoy-rail"
         aria-label="Envoy"
-        className={`sticky top-0 hidden h-screen w-[264px] flex-none flex-col gap-4 border-r border-line bg-uv-deep px-4 py-5 ${panel ? '' : 'md:flex'}`}
+        className={`sticky top-0 hidden h-screen flex-none flex-col gap-4 overflow-y-auto border-r border-line bg-uv-deep py-5 transition-[width] duration-200 motion-reduce:transition-none ${railOpen ? 'w-[264px] px-4' : 'w-[68px] items-center px-2'} ${panel ? '' : 'md:flex'}`}
       >
-        <a href="/" aria-label="Envoy home" className="px-1 text-ink">
-          <Logo withWordmark />
-        </a>
+        <div className={`flex items-center gap-2 ${railOpen ? 'justify-between' : 'flex-col'}`}>
+          <a href="/" aria-label="Envoy home" className="px-1 text-ink">
+            <Logo withWordmark={railOpen} />
+          </a>
+          <button
+            type="button"
+            onClick={() => setRail(railOpen ? 'closed' : 'open')}
+            aria-expanded={railOpen}
+            aria-controls="envoy-rail"
+            aria-label={railOpen ? 'Fold the side panel' : 'Open the side panel'}
+            title={railOpen ? 'Fold the side panel' : 'Open the side panel'}
+            className="grid size-9 place-items-center rounded-[10px] text-muted hover:bg-surface hover:text-ink"
+          >
+            {railOpen ? (
+              <PanelLeftClose size={18} aria-hidden="true" />
+            ) : (
+              <PanelLeftOpen size={18} aria-hidden="true" />
+            )}
+          </button>
+        </div>
         <button
           onClick={newChat}
           disabled={busy}
-          className="flex items-center gap-2 rounded-[12px] border border-line px-3 py-2.5 text-[14.5px] font-medium text-ink hover:border-device/50 disabled:opacity-50"
+          title={railOpen ? undefined : 'New chat'}
+          className={`flex items-center gap-2 rounded-[12px] border border-line text-[14.5px] font-medium text-ink hover:border-device/50 disabled:opacity-50 ${railOpen ? 'px-3 py-2.5' : 'size-11 justify-center'}`}
         >
-          <Plus size={16} aria-hidden="true" /> New chat
+          <Plus size={16} aria-hidden="true" />
+          <span className={railOpen ? '' : 'sr-only'}>New chat</span>
         </button>
-        <div className="flex flex-col gap-2 rounded-[12px] border border-line p-3">
-          <StatusPill status={runtime.status} progress={runtime.progress} compact />
-          {runtime.status !== 'available' && runtime.status !== 'checking' && (
-            <>
-              <button
-                onClick={() => setGuideOpen(true)}
-                className="text-left text-[13px] text-device-on-tint underline underline-offset-4"
-              >
-                Set up private mode
-              </button>
-              <button
-                onClick={() => setRecordedOpen(true)}
-                className="text-left text-[13px] text-muted underline underline-offset-4 hover:text-ink"
-              >
-                See a recorded Private-mode run
-              </button>
-            </>
-          )}
-          <p className="m-0 text-[12.5px] leading-snug text-muted">
-            Cloud model: <span className="font-mono">{runtime.settings.cloudModel}</span>
-          </p>
-        </div>
-        <button
-          onClick={() => setRulesOpen(true)}
-          className="flex items-center gap-2 rounded-[10px] px-2 py-2 text-left text-[14px] text-ink hover:bg-surface"
-        >
-          <Lock size={15} aria-hidden="true" /> Your rules {rules.length ? `(${rules.length})` : ''}
-        </button>
-        <button
-          onClick={toggleWiretap}
-          aria-pressed={wiretapOpen}
-          className="flex items-center gap-2 rounded-[10px] px-2 py-2 text-left text-[14px] text-ink hover:bg-surface"
-        >
-          <ScrollText size={15} aria-hidden="true" /> What leaves
-        </button>
-        <button
-          onClick={() => setAboutOpen(true)}
-          className="flex items-center gap-2 rounded-[10px] px-2 py-2 text-left text-[14px] text-ink hover:bg-surface"
-        >
-          <ShieldCheck size={15} aria-hidden="true" /> How Envoy protects you
-        </button>
-        <button
-          onClick={() => setHistoryOpen(true)}
-          className="flex items-center gap-2 rounded-[10px] px-2 py-2 text-left text-[14px] text-ink hover:bg-surface"
-        >
-          <History size={15} aria-hidden="true" /> History
-          {vault.entries.length ? ` (${vault.entries.length})` : ''}
-        </button>
-        <p className="mt-auto mb-0 px-1 text-[12px] leading-snug text-muted">
-          History is encrypted on this device and never sent. Delete it any time in History.
-        </p>
+        {railOpen ? (
+          <div className="flex flex-col gap-2 rounded-[12px] border border-line p-3">
+            <StatusPill status={runtime.status} progress={runtime.progress} compact />
+            {runtime.status !== 'available' && runtime.status !== 'checking' && (
+              <>
+                <button
+                  onClick={() => setGuideOpen(true)}
+                  className="text-left text-[13px] text-device-on-tint underline underline-offset-4"
+                >
+                  Set up private mode
+                </button>
+                <button
+                  onClick={() => setRecordedOpen(true)}
+                  className="text-left text-[13px] text-muted underline underline-offset-4 hover:text-ink"
+                >
+                  See a recorded Private-mode run
+                </button>
+              </>
+            )}
+            <p className="m-0 text-[12.5px] leading-snug text-muted">
+              Cloud model: <span className="font-mono">{runtime.settings.cloudModel}</span>
+            </p>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setRail('open')}
+            aria-label={`Protection: ${runtime.status === 'available' ? 'Private mode' : 'Basic protection'}. Open the side panel for details`}
+            title={runtime.status === 'available' ? 'Private mode' : 'Basic protection'}
+            className={`grid size-11 place-items-center rounded-[12px] border ${runtime.status === 'available' ? 'border-device/60 text-device' : 'border-detected-line/70 text-detected-line'}`}
+          >
+            <ShieldCheck size={18} aria-hidden="true" />
+          </button>
+        )}
+        {[
+          {
+            label: `Your rules${rules.length ? ` (${rules.length})` : ''}`,
+            Icon: Lock,
+            onClick: () => setRulesOpen(true),
+          },
+          { label: 'What leaves', Icon: ScrollText, onClick: toggleWiretap, pressed: wiretapOpen },
+          {
+            label: 'How Envoy protects you',
+            Icon: ShieldCheck,
+            onClick: () => setAboutOpen(true),
+          },
+          {
+            label: `History${vault.entries.length ? ` (${vault.entries.length})` : ''}`,
+            Icon: History,
+            onClick: () => setHistoryOpen(true),
+          },
+        ].map(({ label, Icon, onClick, pressed }) => (
+          <button
+            key={label}
+            onClick={onClick}
+            aria-pressed={pressed}
+            title={railOpen ? undefined : label}
+            className={`flex items-center gap-2 rounded-[10px] text-left text-[14px] text-ink hover:bg-surface ${railOpen ? 'px-2 py-2' : 'size-11 justify-center'}`}
+          >
+            <Icon size={railOpen ? 15 : 18} aria-hidden="true" />
+            <span className={railOpen ? '' : 'sr-only'}>{label}</span>
+          </button>
+        ))}
+        {railOpen && (
+          <div className="mt-auto flex flex-col gap-3 px-1">
+            <p className="m-0 text-[12px] leading-snug text-muted">
+              History is encrypted on this device and never sent. Delete it any time in History.
+            </p>
+            <SocialLinks
+              size={16}
+              className="border-line text-muted hover:border-device/50 hover:text-ink"
+            />
+          </div>
+        )}
       </aside>
 
       {/* ---------- thread ---------- */}
@@ -996,8 +1049,8 @@ export function ChatApp({
             </form>
           </UvRing>
           <p className="mx-auto mt-2 mb-0 max-w-[860px] text-center text-[12px] text-muted">
-            Envoy explains documents; it isn't legal or financial advice. Drop a PDF or text file
-            anywhere to attach it.
+            {DISCLAIMER} It explains documents; it isn't legal or financial advice. Drop a PDF or
+            text file anywhere to attach it.
           </p>
         </div>
       </div>

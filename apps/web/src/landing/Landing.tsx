@@ -2,7 +2,15 @@
  * The public landing page (/): Envoy under the UV lamp. Marketing, judging and the extension download
  * in one page; the product itself lives at /app.
  */
-import { EnvoySeal, Logo, SecurityFibers, STEP_EMBLEMS, StepEmblem } from '@envoy/ui';
+import {
+  DISCLAIMER,
+  EnvoySeal,
+  Logo,
+  SecurityFibers,
+  SocialLinks,
+  STEP_EMBLEMS,
+  StepEmblem,
+} from '@envoy/ui';
 import { StepRelay } from './StepRelay';
 import { UvDemo } from './UvDemo';
 import { DEMO_VIDEO_ID } from './demo-video';
@@ -514,19 +522,25 @@ export function Landing() {
       </main>
 
       <footer className="border-t border-uv-line/70">
-        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-4 px-5 py-8 text-[14px] text-uv-muted sm:px-8">
-          <p className="m-0">
-            Open source under Apache-2.0. Inspired by PAPILLON (Li et al., NAACL 2025). Built for
-            #BuildHybridAI with Firebase AI Logic.
-          </p>
-          <span className="flex gap-5">
-            <a href="/privacy" className="hover:text-uv-text">
-              Privacy policy
-            </a>
-            <a href={REPO} className="hover:text-uv-text">
-              github.com/hesham88/envoy
-            </a>
-          </span>
+        <div className="mx-auto flex max-w-[1180px] flex-col gap-5 px-5 py-8 text-[14px] text-uv-muted sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="m-0 font-semibold text-uv-text">{DISCLAIMER}</p>
+            <SocialLinks className="border-uv-line text-uv-muted hover:border-uv-green/60 hover:text-uv-text" />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="m-0">
+              Open source under Apache-2.0. Inspired by PAPILLON (Li et al., NAACL 2025). Built for
+              #BuildHybridAI with Firebase AI Logic.
+            </p>
+            <span className="flex gap-5">
+              <a href="/privacy" className="hover:text-uv-text">
+                Privacy policy
+              </a>
+              <a href={REPO} className="hover:text-uv-text">
+                github.com/hesham88/envoy
+              </a>
+            </span>
+          </div>
         </div>
       </footer>
     </div>
