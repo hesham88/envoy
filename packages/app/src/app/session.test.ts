@@ -91,3 +91,32 @@ describe('sessionReducer', () => {
     expect(s).toEqual(initialSession);
   });
 });
+
+describe('STOP', () => {
+  const result = { text: 'ok' } as never;
+  it('stops while reading, and a late result or error is dropped', () => {
+    let s = sessionReducer(initialSession, { type: 'LOAD_DOC', doc });
+    s = sessionReducer(s, { type: 'SET_QUESTION', question: 'Q?' });
+    s = sessionReducer(s, { type: 'ANALYZE_START' });
+    s = sessionReducer(s, { type: 'STOP', sent: false });
+    expect(s.phase).toBe('stopped');
+    expect(s.stoppedAfterSend).toBe(false);
+    expect(sessionReducer(s, { type: 'ANALYZE_DONE', analysis })).toBe(s);
+    expect(sessionReducer(s, { type: 'FAIL', message: 'AbortError' })).toBe(s);
+  });
+
+  it('stops while sending, and the reply is dropped', () => {
+    let s = sessionReducer(reviewState(), { type: 'SEND_START' });
+    s = sessionReducer(s, { type: 'STOP', sent: true });
+    expect(s).toMatchObject({ phase: 'stopped', stoppedAfterSend: true });
+    expect(sessionReducer(s, { type: 'ANSWER_DONE', result })).toBe(s);
+  });
+
+  it('does nothing when nothing is running, and a stopped turn can start again', () => {
+    expect(sessionReducer(reviewState(), { type: 'STOP', sent: false }).phase).toBe('review');
+    let s = sessionReducer(reviewState(), { type: 'SEND_START' });
+    s = sessionReducer(s, { type: 'STOP', sent: false });
+    s = sessionReducer(s, { type: 'ANALYZE_START' });
+    expect(s.phase).toBe('analyzing');
+  });
+});

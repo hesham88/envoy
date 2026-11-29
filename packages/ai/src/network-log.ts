@@ -12,6 +12,8 @@ export interface NetworkEntry {
   direction?: 'out' | 'in';
   /** The model refused this request (quota, busy), so another model was asked. */
   refused?: boolean;
+  /** The person pressed Stop after this request had left; its reply, if any, was discarded. */
+  stopped?: boolean;
 }
 
 type Listener = (entries: readonly NetworkEntry[]) => void;

@@ -27,6 +27,7 @@ export {
   buildReasonPrompt,
   composeOutbound,
   OutboundBlockedError,
+  StoppedError,
   selectClausesBatched,
   type Analysis,
   type AnalyzeProgress,

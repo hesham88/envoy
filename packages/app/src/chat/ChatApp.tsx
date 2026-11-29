@@ -17,10 +17,18 @@ import {
   History,
   ScrollText,
   ShieldCheck,
+  Square,
   WifiOff,
   X,
 } from 'lucide-react';
-import { analyze, answer, composeOutbound, networkLog, type AnalyzeProgress } from '@envoy/ai';
+import {
+  analyze,
+  answer,
+  composeOutbound,
+  networkLog,
+  StoppedError,
+  type AnalyzeProgress,
+} from '@envoy/ai';
 import { checkOutbound, validateCustomRule, type CustomRule } from '@envoy/core';
 import {
   Logo,
@@ -376,6 +384,7 @@ export function ChatApp({
     ]);
     setDraft('');
     const dispatch = dispatchTo(id);
+    flights.current.set(id, { controller: new AbortController(), sent: false });
     try {
       // Same document, question, rules and mode as earlier in this tab: reuse the on-device result
       // instead of running the model again (it stays in memory only, never stored).
@@ -398,6 +407,7 @@ export function ChatApp({
           ? null
           : (analysis.fallbackReason ??
             (runtime.status === 'downloading' ? NOTICES.downloading : NOTICES.noModel));
+      if (flights.current.get(id)?.controller.signal.aborted) return; // stopped while reading
       dispatch({ type: 'ANALYZE_DONE', analysis, ...(notice ? { notice } : {}) });
       // Nothing leaves the device for a local answer, so there is nothing to approve.
       if (analysis.mode === 'private' && (analysis.route.local || localOnly)) {
@@ -439,6 +449,19 @@ export function ChatApp({
     dispatchTo(id)({ type: 'RELEASE' });
   };
 
+  // Stop mid-flight. While reading on the device: the model session is cancelled. While sending:
+  // the cloud request is aborted (if it had already left, the ledger shows it and the reply is
+  // dropped). Anything that still arrives for this turn is ignored.
+  const flights = useRef(new Map<number, { controller: AbortController; sent: boolean }>());
+  const stop = (id: number) => {
+    const turn = turns.find((t) => t.id === id);
+    if (turn?.session.phase === 'analyzing') runtime.cancelPrivate?.();
+    held.current.delete(id);
+    const f = flights.current.get(id);
+    f?.controller.abort();
+    dispatchTo(id)({ type: 'STOP', sent: !!f?.sent });
+  };
+
   async function approve(
     id: number,
     analysis: NonNullable<SessionState['analysis']>,
@@ -448,12 +471,21 @@ export function ChatApp({
   ) {
     if (!runtime.deps) return;
     const dispatch = dispatchTo(id);
+    let flight = flights.current.get(id);
+    if (!flight || flight.controller.signal.aborted) {
+      flight = { controller: new AbortController(), sent: false };
+      flights.current.set(id, flight);
+    }
+    const f = flight;
     dispatch({ type: 'SEND_START' });
     try {
       const answered = await answer(analysis, outbound, runtime.deps, {
         sharedTags,
         ...(selectedIds ? { selectedIds } : {}),
+        signal: f.controller.signal,
+        onRequest: () => (f.sent = true),
       });
+      if (f.controller.signal.aborted) return;
       // The cloud step fell back to the device: find out why, so the answer can say so.
       const result = answered.lighter
         ? {
@@ -469,6 +501,8 @@ export function ChatApp({
           : answered;
       dispatch({ type: 'ANSWER_DONE', result });
     } catch (e) {
+      // Stopped: STOP already updated the turn, and there is nothing to diagnose.
+      if (e instanceof StoppedError || f.controller.signal.aborted) return;
       // A known cause gets its own words; anything else is diagnosed (offline, App Check refused,
       // or the model), never shown as raw SDK text.
       const raw = e instanceof Error ? e.message : String(e);
@@ -794,6 +828,7 @@ export function ChatApp({
                 onApprove={(a, o, s, ids) => void approve(t.id, a, o, s, ids)}
                 onHold={(a, o, s, ids) => hold(t.id, a, o, s, ids)}
                 onRelease={() => release(t.id)}
+                onStop={() => stop(t.id)}
                 handoff={cloudHandoff}
               />
             ))
@@ -1059,6 +1094,7 @@ function TurnView({
   onApprove,
   onHold,
   onRelease,
+  onStop,
   handoff,
 }: {
   handoff: { url: string } | null;
@@ -1068,6 +1104,7 @@ function TurnView({
   onApprove: ApproveFn;
   onHold: ApproveFn;
   onRelease: () => void;
+  onStop: () => void;
 }) {
   const s = turn.session;
   return (
@@ -1135,6 +1172,35 @@ function TurnView({
           )}
         {s.phase === 'answered' && s.result && (
           <AnswerBubble session={s} startedAt={turn.startedAt} />
+        )}
+        {(s.phase === 'analyzing' || s.phase === 'sending' || s.phase === 'held') && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-line px-4 py-2.5 text-[13.5px] text-muted">
+            <span>
+              {s.phase === 'analyzing'
+                ? 'Reading on this device. Nothing has left it.'
+                : s.phase === 'held'
+                  ? 'Waiting for the network. Nothing has left this device.'
+                  : 'Sending the masked excerpt you approved.'}
+            </span>
+            <button
+              type="button"
+              onClick={onStop}
+              className="inline-flex items-center gap-1.5 rounded-full border border-danger/60 px-3 py-1 font-semibold text-ink hover:bg-danger-tint"
+            >
+              <Square size={12} aria-hidden="true" className="fill-current text-danger" /> Stop
+            </button>
+          </div>
+        )}
+        {s.phase === 'stopped' && (
+          <p
+            role="status"
+            className="m-0 rounded-[12px] border border-line px-4 py-3 text-[14.5px] text-ink"
+          >
+            {s.stoppedAfterSend
+              ? 'Stopped. The masked excerpt you approved had already left, as the network ledger shows; Envoy discarded the reply.'
+              : 'Stopped. Nothing left this device.'}{' '}
+            Ask again whenever you like.
+          </p>
         )}
         {s.phase === 'error' && s.error && (
           <p

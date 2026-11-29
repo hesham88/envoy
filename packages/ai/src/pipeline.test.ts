@@ -8,6 +8,7 @@ import {
   fallbackCauseOf,
   OutboundBlockedError,
   selectClausesBatched,
+  StoppedError,
   type Deps,
 } from './pipeline';
 import { PrivateStepCancelledError } from './device-guard';
@@ -224,6 +225,49 @@ describe('selectClausesBatched', () => {
 });
 
 describe('answer', () => {
+  it('Stop before the request starts: nothing is sent', async () => {
+    const { deps, models } = fakeDeps('available');
+    const a = await analyze(EN_LEASE.text, QUESTION, deps);
+    const c = new AbortController();
+    c.abort();
+    const before = networkLog.entries.length;
+    await expect(answer(a, a.outbound, deps, { signal: c.signal })).rejects.toBeInstanceOf(
+      StoppedError,
+    );
+    expect(models.reason.generateContent).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(networkLog.entries.slice(before).filter((e) => e.step === 'reason')).toEqual([]);
+  });
+
+  it('Stop mid-flight: the request is aborted, no fallback runs, and the ledger shows what left', async () => {
+    const { deps, models } = fakeDeps('available');
+    const c = new AbortController();
+    const fast = { generateContent: vi.fn() } as unknown as GenerativeModel;
+    deps.reasonFallback = fast;
+    let sentSignal: AbortSignal | undefined;
+    (models.reason.generateContent as ReturnType<typeof vi.fn>).mockImplementationOnce(
+      (_p: string, o: { signal: AbortSignal }) => {
+        sentSignal = o.signal;
+        c.abort();
+        return Promise.reject(new DOMException('aborted', 'AbortError'));
+      },
+    );
+    const onRequest = vi.fn();
+    const a = await analyze(EN_LEASE.text, QUESTION, deps);
+    const before = networkLog.entries.length;
+    await expect(
+      answer(a, a.outbound, deps, { signal: c.signal, onRequest }),
+    ).rejects.toBeInstanceOf(StoppedError);
+    expect(sentSignal).toBe(c.signal);
+    expect(onRequest).toHaveBeenCalledTimes(1);
+    expect(fast.generateContent).not.toHaveBeenCalled();
+    expect(networkLog.entries.slice(before)).toEqual([
+      expect.objectContaining({ step: 'reason', target: 'cloud', stopped: true }),
+    ]);
+  });
+
   it('refuses to send an excerpt the user edited to include a raw value', async () => {
     const { deps } = fakeDeps('available');
     const a = await analyze(EN_LEASE.text, QUESTION, deps);

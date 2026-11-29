@@ -436,12 +436,28 @@ export function fallbackCauseOf(e: unknown): FallbackCause {
   return 'other';
 }
 
+/** Thrown by `answer` when the person pressed Stop. */
+export class StoppedError extends Error {
+  constructor() {
+    super('Stopped by the person.');
+    this.name = 'StoppedError';
+  }
+}
+const stoppedError = () => new StoppedError();
+
 export async function answer(
   analysis: Analysis,
   approvedOutbound: string,
   deps: Deps,
   /** The clauses the user approved in review (they may differ from the model's selection). */
-  opts: { sharedTags?: string[]; selectedIds?: number[] } = {},
+  opts: {
+    sharedTags?: string[];
+    selectedIds?: number[];
+    /** Stop: aborts the cloud request. Nothing is sent if it fires before the request starts. */
+    signal?: AbortSignal;
+    /** Called the moment the approved excerpt is handed to the network. */
+    onRequest?: () => void;
+  } = {},
 ): Promise<{
   text: string;
   spans: RestoredSpan[];
@@ -494,9 +510,32 @@ export async function answer(
   let res;
   let usedFallbackModel = false;
   let fallbackCause: FallbackCause | undefined;
+  let requestLeft = false;
+  const ask = (model: GenerativeModel) =>
+    inAiQueue(() => {
+      if (opts.signal?.aborted) throw stoppedError();
+      requestLeft = true;
+      opts.onRequest?.();
+      return opts.signal
+        ? model.generateContent(prompt, { signal: opts.signal })
+        : model.generateContent(prompt);
+    });
   try {
-    res = await inAiQueue(() => deps.models.reason.generateContent(prompt));
+    res = await ask(deps.models.reason);
   } catch (e) {
+    if (opts.signal?.aborted) {
+      // Stopped mid-flight: the excerpt had left, so the ledger shows it; the reply is discarded.
+      if (requestLeft)
+        networkLog.record({
+          at: Date.now(),
+          step: 'reason',
+          target: 'cloud',
+          blocked: false,
+          payload: prompt,
+          stopped: true,
+        });
+      throw stoppedError();
+    }
     if (!deps.reasonFallback) throw e;
     fallbackCause = fallbackCauseOf(e);
     // The refused request still left the device (masked, guard-checked): the ledger shows it.
@@ -508,7 +547,22 @@ export async function answer(
       payload: prompt,
       refused: true,
     });
-    res = await inAiQueue(() => deps.reasonFallback!.generateContent(prompt));
+    try {
+      res = await ask(deps.reasonFallback);
+    } catch (e2) {
+      if (opts.signal?.aborted) {
+        networkLog.record({
+          at: Date.now(),
+          step: 'reason',
+          target: 'cloud',
+          blocked: false,
+          payload: prompt,
+          stopped: true,
+        });
+        throw stoppedError();
+      }
+      throw e2;
+    }
     usedFallbackModel = true;
   }
   const ms = Math.round(performance.now() - started);
