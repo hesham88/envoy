@@ -89,3 +89,29 @@ describe('review fix C1: guard', () => {
     ).toBe(true);
   });
 });
+
+describe('small amounts', () => {
+  const money = (value: string): Entity => ({
+    type: 'MONEY',
+    value,
+    start: 0,
+    end: value.length,
+    confidence: 1,
+    source: 'rules',
+  });
+
+  it('does not block every bare single digit when a one-digit amount is protected', () => {
+    // OCR of a design file read "#f7f5f3" as "¢7¢5¢3", and "¢7" was masked as an amount.
+    const r = checkOutbound('Step 7 of 9: use [AMOUNT_1] for the page background.', [money('¢7')]);
+    expect(r).toEqual({ ok: true, leaks: [] });
+  });
+
+  it('still blocks a one-digit amount written with its currency', () => {
+    expect(checkOutbound('The fee is $7 a month.', [money('$7')]).ok).toBe(false);
+    expect(checkOutbound('The fee is 7 dollars a month.', [money('$7')]).ok).toBe(false);
+  });
+
+  it('still blocks a bare two-digit amount', () => {
+    expect(checkOutbound('The fee is 45 a month.', [money('$45')]).ok).toBe(false);
+  });
+});
