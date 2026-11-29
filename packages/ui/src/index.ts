@@ -11,4 +11,4 @@ export { hypotrochoid, ringBand, waveBand } from './guilloche';
 export { DelegationScene } from './DelegationScene';
 export { SecurityFibers, type SecurityFibersProps } from './SecurityFibers';
 export { UvRing, type UvRingProps } from './UvRing';
-export { DISCLAIMER, SOCIAL_LINKS, SocialIcon, SocialLinks } from './SocialLinks';
+export { CONTACT_EMAIL, DISCLAIMER, SOCIAL_LINKS, SocialIcon, SocialLinks } from './SocialLinks';

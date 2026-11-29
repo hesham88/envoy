@@ -11,7 +11,13 @@ describe('SocialLinks', () => {
       'https://www.instagram.com/envoyhybrid.ai/',
       'https://www.facebook.com/envoyhybridai',
       'https://www.linkedin.com/company/envoyhybridai',
+      'https://www.youtube.com/@EnvoyHybridAI',
+      'https://x.com/envoyhybridai',
+      'mailto:envoyhybridai@gmail.com',
     ]);
+    const email = links.pop()!;
+    expect(email).toHaveAccessibleName('Email Envoy at envoyhybridai@gmail.com');
+    expect(email).not.toHaveAttribute('target');
     for (const a of links) {
       expect(a).toHaveAttribute('target', '_blank');
       expect(a).toHaveAttribute('rel', 'noopener noreferrer');

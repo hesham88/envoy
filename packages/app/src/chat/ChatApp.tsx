@@ -749,7 +749,8 @@ export function ChatApp({
               History is encrypted on this device and never sent. Delete it any time in History.
             </p>
             <SocialLinks
-              size={16}
+              compact
+              size={14}
               className="border-line text-muted hover:border-device/50 hover:text-ink"
             />
           </div>

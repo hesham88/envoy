@@ -11,7 +11,12 @@ export const SOCIAL_LINKS = [
   { id: 'instagram', label: 'Instagram', href: 'https://www.instagram.com/envoyhybrid.ai/' },
   { id: 'facebook', label: 'Facebook', href: 'https://www.facebook.com/envoyhybridai' },
   { id: 'linkedin', label: 'LinkedIn', href: 'https://www.linkedin.com/company/envoyhybridai' },
+  { id: 'youtube', label: 'YouTube', href: 'https://www.youtube.com/@EnvoyHybridAI' },
+  { id: 'x', label: 'X', href: 'https://x.com/envoyhybridai' },
+  { id: 'email', label: 'Email', href: 'mailto:envoyhybridai@gmail.com' },
 ] as const;
+
+export const CONTACT_EMAIL = 'envoyhybridai@gmail.com';
 
 type SocialId = (typeof SOCIAL_LINKS)[number]['id'];
 
@@ -41,6 +46,24 @@ const GLYPH: Record<SocialId, ReactNode> = {
       <path d="M7.5 10.5v6.5M7.5 7.2v.1M11.3 17v-6.5M11.3 13.4c0-1.7 1.2-2.9 2.7-2.9s2.6 1.1 2.6 2.9V17" />
     </>
   ),
+  youtube: (
+    <>
+      <rect x="1.8" y="5" width="20.4" height="14" rx="4.2" />
+      <path d="m10 9.2 5.2 2.8-5.2 2.8z" fill="currentColor" />
+    </>
+  ),
+  x: (
+    <>
+      <path d="M4 4h4.6L20 20h-4.6z" />
+      <path d="M19.6 4 13.3 11.1M4.4 20l6.3-7.1" />
+    </>
+  ),
+  email: (
+    <>
+      <rect x="2.5" y="5" width="19" height="14" rx="3" />
+      <path d="m3.5 6.5 8.5 6.5 8.5-6.5" />
+    </>
+  ),
 };
 
 export function SocialIcon({ id, size = 20 }: { id: SocialId; size?: number }) {
@@ -61,19 +84,37 @@ export function SocialIcon({ id, size = 20 }: { id: SocialId; size?: number }) {
   );
 }
 
-/** A row of round icon links. `className` styles each link (colours differ between pages). */
-export function SocialLinks({ className = '', size = 18 }: { className?: string; size?: number }) {
+/**
+ * A row of round icon links. `className` styles each link (colours differ between pages);
+ * `compact` fits all of them in one row of the narrow side panel.
+ */
+export function SocialLinks({
+  className = '',
+  size = 18,
+  compact = false,
+}: {
+  className?: string;
+  size?: number;
+  compact?: boolean;
+}) {
   return (
-    <ul className="m-0 flex list-none items-center gap-2 p-0" aria-label="Envoy on social media">
+    <ul
+      className={`m-0 flex list-none flex-wrap items-center p-0 ${compact ? 'gap-1' : 'gap-2'}`}
+      aria-label="Envoy on social media"
+    >
       {SOCIAL_LINKS.map((s) => (
         <li key={s.id}>
           <a
             href={s.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Envoy on ${s.label} (opens in a new tab)`}
-            title={s.label}
-            className={`grid size-9 place-items-center rounded-full border transition-colors ${className}`}
+            {...(s.id === 'email'
+              ? { 'aria-label': `Email Envoy at ${CONTACT_EMAIL}`, title: CONTACT_EMAIL }
+              : {
+                  target: '_blank',
+                  rel: 'noopener noreferrer',
+                  'aria-label': `Envoy on ${s.label} (opens in a new tab)`,
+                  title: s.label,
+                })}
+            className={`grid ${compact ? 'size-7' : 'size-9'} place-items-center rounded-full border transition-colors ${className}`}
           >
             <SocialIcon id={s.id} size={size} />
           </a>
