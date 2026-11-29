@@ -396,7 +396,7 @@ export function ChatApp({
         session: { ...start, question: message },
         progress: null,
         localOnly,
-        webSearch: webSearch && !localOnly,
+        webSearch: webSearch && !localOnly && !cloudHandoff,
         inline,
         startedAt: Date.now(),
       },
@@ -1020,17 +1020,19 @@ export function ChatApp({
                   >
                     Local only
                   </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={webSearch && !localOnly}
-                    disabled={localOnly}
-                    onClick={() => setWebSearch((v) => !v)}
-                    title={`Let the cloud step also search Google (${SEARCH_MODEL}). Off: it answers from your attachment only. Only the masked excerpt you approve is sent either way.`}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] disabled:opacity-40 ${webSearch && !localOnly ? 'border-cloud/60 bg-cloud-tint text-cloud-on-tint' : 'border-line text-muted hover:text-ink'}`}
-                  >
-                    <Globe size={13} aria-hidden="true" /> Web search
-                  </button>
+                  {!cloudHandoff && runtime.deps?.searchModel && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={webSearch && !localOnly}
+                      disabled={localOnly}
+                      onClick={() => setWebSearch((v) => !v)}
+                      title={`Let the cloud step also search Google (${SEARCH_MODEL}). Off: it answers from your attachment only. Only the masked excerpt you approve is sent either way.`}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] disabled:opacity-40 ${webSearch && !localOnly ? 'border-cloud/60 bg-cloud-tint text-cloud-on-tint' : 'border-line text-muted hover:text-ink'}`}
+                    >
+                      <Globe size={13} aria-hidden="true" /> Web search
+                    </button>
+                  )}
                   {runtime.setFastCloud && (
                     <div
                       role="radiogroup"
@@ -1660,6 +1662,7 @@ function ReadAloud({ text }: { text: string }) {
 function DictateButton({ draft, onText }: { draft: string; onText: (text: string) => void }) {
   const [status, setStatus] = useState<'unknown' | 'ready' | 'listening' | 'none'>('unknown');
   const stop = useRef<(() => void) | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     void localDictationStatus().then(
@@ -1672,27 +1675,43 @@ function DictateButton({ draft, onText }: { draft: string; onText: (text: string
   }, []);
   if (status === 'none' || status === 'unknown') return null;
   return (
-    <button
-      type="button"
-      aria-label={status === 'listening' ? 'Stop dictating' : 'Dictate on this device'}
-      title="Speech is turned into text on this device. No audio is sent."
-      onClick={async () => {
-        if (status === 'listening') {
-          stop.current?.();
-          return;
-        }
-        setStatus('listening');
-        // Dictation adds to what is already typed.
-        const base = draft.trim();
-        stop.current = await startLocalDictation((t) => onText(base ? `${base} ${t}` : t), {
-          onEnd: () => setStatus('ready'),
-        });
-        if (!stop.current) setStatus('none');
-      }}
-      className={`rounded-full p-2 ${status === 'listening' ? 'bg-device-tint text-device-on-tint' : 'text-muted hover:bg-paper hover:text-ink'}`}
-    >
-      <Mic size={18} />
-    </button>
+    <>
+      <button
+        type="button"
+        aria-label={status === 'listening' ? 'Stop dictating' : 'Dictate on this device'}
+        title="Speech is turned into text on this device. No audio is sent."
+        onClick={async () => {
+          if (status === 'listening') {
+            stop.current?.();
+            return;
+          }
+          setStatus('listening');
+          setProblem(null);
+          // Dictation adds to what is already typed.
+          const base = draft.trim();
+          stop.current = await startLocalDictation((t) => onText(base ? `${base} ${t}` : t), {
+            onEnd: (error) => {
+              setStatus('ready');
+              if (error === 'not-allowed' || error === 'service-not-allowed')
+                setProblem(
+                  'Chrome blocked the microphone. Allow it from the address bar to dictate.',
+                );
+              else if (error && error !== 'no-speech' && error !== 'aborted')
+                setProblem("Dictation stopped: Chrome couldn't recognise speech on this device.");
+            },
+          });
+          if (!stop.current) setStatus('none');
+        }}
+        className={`rounded-full p-2 ${status === 'listening' ? 'bg-device-tint text-device-on-tint' : 'text-muted hover:bg-paper hover:text-ink'}`}
+      >
+        <Mic size={18} />
+      </button>
+      {problem && (
+        <span role="status" className="text-[12px] text-danger">
+          {problem}
+        </span>
+      )}
+    </>
   );
 }
 

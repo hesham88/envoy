@@ -91,4 +91,39 @@ describe('dictation (audio must not leave the device)', () => {
     expect(started).toEqual([{ processLocally: true }]);
     expect(Local.available).toHaveBeenCalledWith({ langs: ['en-US'], processLocally: true });
   });
+
+  it('reports why dictation stopped, once (a blocked microphone is not a silent no-op)', async () => {
+    let rec: {
+      onerror: ((e: { error: string }) => void) | null;
+      onend: (() => void) | null;
+    } | null = null;
+    class Local {
+      static available = vi.fn(async () => 'available');
+      processLocally = false;
+      lang = '';
+      interimResults = false;
+      continuous = true;
+      onresult = null;
+      onerror: ((e: { error: string }) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        rec = this;
+      }
+      stop() {}
+      abort() {}
+    }
+    Object.defineProperty(Local.prototype, 'processLocally', {
+      get() {
+        return true;
+      },
+      set() {},
+      configurable: true,
+    });
+    vi.stubGlobal('SpeechRecognition', Local);
+    const onEnd = vi.fn();
+    await startLocalDictation(() => {}, { onEnd });
+    rec!.onerror!({ error: 'not-allowed' });
+    rec!.onend!();
+    expect(onEnd.mock.calls).toEqual([['not-allowed']]);
+  });
 });

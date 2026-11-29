@@ -10,7 +10,7 @@ export const SOCIAL_LINKS = [
   { id: 'discord', label: 'Discord', href: 'https://discord.gg/qfdqePCxVJ' },
   { id: 'instagram', label: 'Instagram', href: 'https://www.instagram.com/envoyhybrid.ai/' },
   { id: 'facebook', label: 'Facebook', href: 'https://www.facebook.com/envoyhybridai' },
-  { id: 'linkedin', label: 'LinkedIn', href: 'https://www.linkedin.com/company/envoyhybriai' },
+  { id: 'linkedin', label: 'LinkedIn', href: 'https://www.linkedin.com/company/envoyhybridai' },
 ] as const;
 
 type SocialId = (typeof SOCIAL_LINKS)[number]['id'];
