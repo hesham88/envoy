@@ -12,6 +12,8 @@ Companion artifacts (owner's claude.ai): [plan doc](https://claude.ai/artifact/1
 - **Stop** (#82): cancels on-device reading or the cloud request (AbortSignal); the ledger records a request that had left (`stopped`).
 - **Side panel drawer, footer disclaimer, social links** (#83): "Envoy is AI and can make mistakes."; Discord, Instagram, Facebook, LinkedIn.
 - **Web search (wired, off by default):** Grounding with Google Search on `gemini-2.5-flash-lite` (Gemini 3.x has no free-tier grounding). Notice before approval, numbered citations, sources, Google's Search Suggestions shown with the answer (shadow root, sanitized). Refused: the excerpt alone answers and says why.
+- **Pre-freeze sweep (#85):** LinkedIn URL fixed; `Permissions-Policy` now `microphone=(self)` (it blocked on-device dictation on the live site); dictation errors are shown; Web search hidden in the extension. `npm audit --omit=dev` 0 (4 moderate in build-only workbox tooling); no secrets in tracked files or history; no debug token in the live bundle or the store zip. All 4 App Check debug tokens deleted (emulator + 3 dev).
+- **Chrome Web Store:** 0.1.4 published (29 Nov). 0.1.5 packed for the owner to submit: `apps/extension/envoy-extension-0.1.5-store.zip` (side-panel chat: guard fix and Hide it, Stop, disclaimer). The "newest build is on GitHub" notes are gone. Extension E2E 49/49 (one run 48/49: the PDF upload check read the previous hand-off on a loaded machine; passed on re-run).
 - **Social images:** `docs/img/social/` (Facebook profile and cover, LinkedIn banner), from `scripts/make-social-images.mjs`.
 
 ## Status 2026-11-27 (last batch before submission)

@@ -10,9 +10,9 @@ The extension shares its code with the web app: `@envoy/core` (detection, tags, 
 
 ## Install
 
-**From the Chrome Web Store:** [Envoy on the Chrome Web Store](https://chrome.google.com/webstore/detail/ekmjefnebmjbeahkadaheapbgpgkabkd) (version 0.1.3).
+**From the Chrome Web Store:** [Envoy on the Chrome Web Store](https://chrome.google.com/webstore/detail/ekmjefnebmjbeahkadaheapbgpgkabkd).
 
-**The newest build** (0.1.4: paste and send checks on AI chat sites, faces in photos, Office files, more formats) is in [release v0.2.0](https://github.com/hesham88/envoy/releases/tag/v0.2.0-android-extension), or build it yourself and load it unpacked:
+**Or build it yourself** and load it unpacked:
 
 ```sh
 npm install
