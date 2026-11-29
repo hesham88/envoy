@@ -3,6 +3,7 @@ import { Cloud } from 'lucide-react';
 import type { Leak, Receipt } from '@envoy/core';
 import { TaggedText } from '@envoy/ui';
 import type { SessionAction } from '../../app/session';
+import { hideLeaks, leakContext } from './hide-leaks';
 
 const LEAK_LABEL: Record<string, string> = {
   IBAN: 'a bank account (IBAN)',
@@ -87,19 +88,50 @@ export function CloudPreview({
       )}
 
       {!guard.ok && (
-        <div role="alert" className="rounded-[10px] bg-danger-tint px-4 py-3 text-sm text-danger">
-          <strong>Blocked before sending.</strong> The excerpt still contains{' '}
-          {guard.leaks.map((l, i) => (
-            <span key={i}>
-              {i > 0 ? ', ' : ''}
-              {l.unreadable
-                ? "encoded text Envoy can't read"
-                : (LEAK_LABEL[l.type] ?? 'a personal detail')}
-              {l.via && !l.unreadable ? VIA_LABEL[l.via] : ''} (
-              <code className="font-mono">{l.value}</code>)
+        <div role="alert" className="flex flex-col gap-2.5 rounded-[10px] bg-danger-tint px-4 py-3 text-sm text-danger">
+          <p className="m-0">
+            <strong>Blocked before sending.</strong> The excerpt still contains{' '}
+            {guard.leaks.length === 1 ? 'this detail' : `these ${guard.leaks.length} details`}, which
+            Envoy hasn't masked yet:
+          </p>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {guard.leaks.slice(0, 5).map((l, i) => {
+              const c = leakContext(outbound, l);
+              return (
+                <li key={i} className="rounded-md bg-paper/70 px-2.5 py-1.5 text-ink">
+                  <span className="font-semibold text-danger">
+                    {l.unreadable
+                      ? "Encoded text Envoy can't read"
+                      : (LEAK_LABEL[l.type] ?? 'a personal detail').replace(/^./, (x) => x.toUpperCase())}
+                    {l.via && !l.unreadable ? VIA_LABEL[l.via] : ''}:
+                  </span>{' '}
+                  <span className="font-mono text-[13px] break-all">
+                    {c.before}
+                    <mark className="rounded bg-danger px-1 text-paper">{c.value}</mark>
+                    {c.after}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {guard.leaks.length > 5 && (
+            <p className="m-0">and {guard.leaks.length - 5} more.</p>
+          )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({ type: 'EDIT_OUTBOUND', text: hideLeaks(outbound, guard.leaks) })
+              }
+              className="min-h-10 rounded-control bg-danger px-3.5 py-2 font-semibold text-paper"
+            >
+              {guard.leaks.length === 1 ? 'Hide it' : 'Hide them all'}
+            </button>
+            <span className="text-[13px]">
+              Replaces {guard.leaks.length === 1 ? 'it' : 'them'} with [HIDDEN], or use{' '}
+              <b>Edit excerpt</b> to change the text yourself.
             </span>
-          ))}
-          . Remove it or mask it to continue.
+          </div>
         </div>
       )}
 

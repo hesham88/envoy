@@ -207,6 +207,9 @@ function findCompact(text: string, value: string, type: EntityType): Leak[] {
 function findAmount(text: string, value: string): Leak[] {
   const amount = Number(canonical(value, 'MONEY').split(':')[1]);
   if (!Number.isFinite(amount) || amount === 0) return [];
+  // A one-digit amount ("$7") as a bare number would match every "step 7" and "page 7". The rule
+  // detectors still catch it with its currency ("$7", "7 dollars", "seven dollars").
+  if (Number.isInteger(amount) && Math.abs(amount) < 10) return [];
   const out: Leak[] = [];
   for (const m of text.matchAll(/(?<![\d.,])\d[\d,]*(?:\.\d+)?(?![\d%])/g)) {
     if (Number(m[0].replace(/,/g, '')) === amount)
