@@ -10,7 +10,7 @@ describe('SocialLinks', () => {
       'https://discord.gg/qfdqePCxVJ',
       'https://www.instagram.com/envoyhybrid.ai/',
       'https://www.facebook.com/envoyhybridai',
-      'https://www.linkedin.com/company/envoyhybriai',
+      'https://www.linkedin.com/company/envoyhybridai',
     ]);
     for (const a of links) {
       expect(a).toHaveAttribute('target', '_blank');

@@ -452,14 +452,8 @@ export function Landing() {
               Add to Chrome
             </a>
             <span className="text-[15px] text-uv-muted">
-              Free on the Chrome Web Store. The newest build (paste checks, faces in photos) is on{' '}
-              <a
-                href="https://github.com/hesham88/envoy/releases/tag/v0.2.0-android-extension"
-                className="text-uv-blue underline underline-offset-4"
-              >
-                GitHub
-              </a>
-              .
+              Free on the Chrome Web Store: paste and send checks on AI chat sites, faces in photos,
+              Office files.
             </span>
           </div>
         </Section>

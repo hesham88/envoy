@@ -27,7 +27,11 @@ interface LocalRecognition extends EventTarget {
   start(): void;
   stop(): void;
   abort(): void;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onresult:
+    | ((e: {
+        results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
+      }) => void)
+    | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
 }
@@ -113,7 +117,13 @@ export async function localDictationStatus(lang = 'en-US'): Promise<Availability
  */
 export async function startLocalDictation(
   onText: (text: string, final: boolean) => void,
-  { lang = 'en-US', onEnd }: { lang?: string; onEnd?: () => void } = {},
+  {
+    lang = 'en-US',
+    onEnd,
+  }: {
+    lang?: string;
+    /** `error`: why it stopped early (e.g. 'not-allowed'). */ onEnd?: (error?: string) => void;
+  } = {},
 ): Promise<(() => void) | null> {
   const C = recognitionClass();
   if (!C) return null;
@@ -140,8 +150,14 @@ export async function startLocalDictation(
     }
     onText(text, final);
   };
-  r.onerror = () => onEnd?.();
-  r.onend = () => onEnd?.();
+  let failed: string | undefined;
+  r.onerror = (e) => {
+    failed = e.error;
+    onEnd?.(failed);
+  };
+  r.onend = () => {
+    if (!failed) onEnd?.();
+  };
   r.start();
   return () => r.stop();
 }

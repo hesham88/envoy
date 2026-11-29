@@ -102,7 +102,7 @@ Fill the tabs in this order, then Save draft and Submit for review. Review can t
 
 _Build → Package → Upload new package_
 
-- Store package (version 0.1.3, uploaded 26 Nov): `F:\Projects\Envoy-wt\claude\apps\extension\envoy-extension-0.1.3-store.zip` (Holds key.pem so the store keeps the extension ID ekmjefnebmjbeahkadaheapbgpgkabkd. Upload it only to the Web Store.)
+- Store package (version 0.1.5, 29 Nov): `F:\Projects\Envoy-wt\claude\apps\extension\envoy-extension-0.1.5-store.zip`. An update to the published item (0.1.4 was published on 29 Nov), so it carries no key and the extension ID ekmjefnebmjbeahkadaheapbgpgkabkd stays. Upload it only to the Web Store.
 
 ### 2. Store listing: product details
 
