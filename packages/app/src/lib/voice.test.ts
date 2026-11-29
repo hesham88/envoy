@@ -93,10 +93,10 @@ describe('dictation (audio must not leave the device)', () => {
   });
 
   it('reports why dictation stopped, once (a blocked microphone is not a silent no-op)', async () => {
-    let rec: {
+    const made: {
       onerror: ((e: { error: string }) => void) | null;
       onend: (() => void) | null;
-    } | null = null;
+    }[] = [];
     class Local {
       static available = vi.fn(async () => 'available');
       processLocally = false;
@@ -106,9 +106,10 @@ describe('dictation (audio must not leave the device)', () => {
       onresult = null;
       onerror: ((e: { error: string }) => void) | null = null;
       onend: (() => void) | null = null;
-      start() {
-        rec = this;
+      constructor() {
+        made.push(this);
       }
+      start() {}
       stop() {}
       abort() {}
     }
@@ -122,8 +123,9 @@ describe('dictation (audio must not leave the device)', () => {
     vi.stubGlobal('SpeechRecognition', Local);
     const onEnd = vi.fn();
     await startLocalDictation(() => {}, { onEnd });
-    rec!.onerror!({ error: 'not-allowed' });
-    rec!.onend!();
+    const rec = made[0]!;
+    rec.onerror!({ error: 'not-allowed' });
+    rec.onend!();
     expect(onEnd.mock.calls).toEqual([['not-allowed']]);
   });
 });
