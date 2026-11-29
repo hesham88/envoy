@@ -49,3 +49,24 @@ describe('citeReply', () => {
     expect(citeReply('[LANDLORD] may raise it by 10%.', meta).text).toMatch(/^\[LANDLORD\]/);
   });
 });
+
+describe('the cloud prompt for a typed message (nothing attached)', async () => {
+  const { buildReasonPrompt } = await import('./pipeline');
+  const excerpt = 'Question: Do what this message asks.\n\nParagraph 1: what is freediving?';
+  it('answers the message with general knowledge, not "only the excerpt"', () => {
+    const p = buildReasonPrompt(excerpt, false, true);
+    expect(p).toContain("The excerpt is the user's own message");
+    expect(p).toContain('general knowledge');
+    expect(p).not.toContain('using only the excerpt');
+  });
+  it('may also search when web search is on', () => {
+    expect(buildReasonPrompt(excerpt, true, true)).toContain(
+      'Google Search only for general facts',
+    );
+  });
+  it('a document still answers from the excerpt only', () => {
+    expect(buildReasonPrompt('Question: Q?\n\nClause 7: rent', false, false)).toContain(
+      'using only the excerpt',
+    );
+  });
+});

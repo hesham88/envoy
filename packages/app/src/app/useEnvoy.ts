@@ -143,6 +143,14 @@ export function useEnvoy(config: EnvoyConfig): EnvoyRuntime {
     [boot.ai, settings, fastCloud, remote.fastCloudModel],
   );
 
+  // Chrome may be downloading its model on its own (or stuck, e.g. without 22 GB free): keep
+  // checking, so the app switches to Private mode when it's ready, without a reload.
+  useEffect(() => {
+    if (status !== 'downloading' || polling.current) return;
+    const id = window.setInterval(() => void refreshStatus(), 15000);
+    return () => window.clearInterval(id);
+  }, [status, refreshStatus]);
+
   const enablePrivateMode = useCallback(() => {
     if (!deps) return;
     setProgress(0);

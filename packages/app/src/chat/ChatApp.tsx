@@ -33,7 +33,7 @@ import {
   StoppedError,
   type AnalyzeProgress,
 } from '@envoy/ai';
-import { checkOutbound, validateCustomRule, type CustomRule } from '@envoy/core';
+import { checkOutbound, INLINE_QUESTION, validateCustomRule, type CustomRule } from '@envoy/core';
 import {
   Logo,
   ModeChip,
@@ -383,7 +383,7 @@ export function ChatApp({
       source: 'paste',
     };
     // Without a document, the message is both the text and the request.
-    const question = inline ? 'Do what this message asks.' : message;
+    const question = inline ? INLINE_QUESTION : message;
     const id = nextId.current++;
     const start: SessionState = sessionReducer(
       { ...initialSession, phase: 'loaded', doc: turnDoc, question },

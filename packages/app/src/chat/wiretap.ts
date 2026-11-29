@@ -25,6 +25,13 @@ export interface WiretapView {
 /** Where Envoy's fixed instructions end and the approved excerpt begins (buildReasonPrompt). */
 const EXCERPT = '\n\n## Excerpt\n';
 
+/** The document text inside an excerpt: without the "Question:" line and "Clause 3:" labels. */
+export function documentPart(excerpt: string): string {
+  return excerpt
+    .replace(/^Question: [^\n]*\n?\n?/, '')
+    .replace(/^(?:Clause|Paragraph|Section|Page) [\w.]+: /gm, '');
+}
+
 export function buildWiretap(
   entries: readonly NetworkEntry[],
   opts: {
@@ -65,8 +72,9 @@ export function buildWiretap(
         payload: excerpt,
         refused,
       });
-      // Counted like the receipt: the person's (masked) excerpt, not Envoy's fixed instructions.
-      sentChars += excerpt.length;
+      // Compared with the document's size, so only the document's own text counts: not Envoy's
+      // instructions, the question line or the clause labels it adds.
+      sentChars += documentPart(excerpt).length;
       afterRefusal = refused;
     }
   });

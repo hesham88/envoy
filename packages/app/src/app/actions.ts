@@ -7,7 +7,8 @@ import {
 } from '@envoy/ai';
 
 export const NOTICES = {
-  downloading: 'Your on-device model is still downloading, so this run uses Basic protection.',
+  downloading:
+    'Chrome is still downloading its on-device model, so this run uses Basic protection. If it never finishes, Chrome may need more room: it wants 22 GB free on the drive with your Chrome profile (Set up private mode checks this).',
   noModel:
     'No on-device model is ready in this browser, so Envoy uses Basic protection: built-in local rules hide IDs, phones, emails, IBANs and amounts. Check the names it flagged before you approve.',
 } as const;

@@ -198,3 +198,15 @@ describe('needsCalculation and guardRoute', () => {
     expect(guardRoute('What is my monthly rent?', route)).toBe(route);
   });
 });
+
+describe('local answer for a typed message', () => {
+  it('uses general knowledge instead of "The document does not say"', async () => {
+    const { buildLocalAnswerPrompt, INLINE_QUESTION } = await import('./prompts');
+    const p = buildLocalAnswerPrompt(INLINE_QUESTION, [
+      { id: 1, label: 'Paragraph 1', text: 'what is freediving?' } as never,
+    ]);
+    expect(p).toContain('general knowledge');
+    expect(p).toContain('what is freediving?');
+    expect(p).not.toContain('The document does not say');
+  });
+});
