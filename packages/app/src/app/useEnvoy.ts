@@ -33,6 +33,27 @@ const SCHEMAS: Partial<Record<Step, JsonSchema>> = {
 };
 const STEPS: Step[] = ['detect', 'minimize', 'route', 'answerLocal', 'reason'];
 
+/** The models each step uses. Web search is available with either cloud model. */
+export function buildDeps(
+  ai: Parameters<typeof createStepModel>[0],
+  settings: RemoteSettings,
+  fastCloud: boolean,
+  fastCloudModel: string,
+): Deps {
+  const models = Object.fromEntries(
+    STEPS.map((s) => [s, createStepModel(ai, s, settings, SCHEMAS[s])]),
+  ) as Deps['models'];
+  // Web search (off unless the person turns it on per question): cloud only, Gemini 2.5 Flash-Lite.
+  const searchModel = createSearchModel(ai);
+  if (fastCloud || settings.cloudModel === fastCloudModel)
+    return { runPrivate, models, getDeviceStatus, searchModel };
+  // The capable model (Gemini 4 Hydrogen) runs cloud-only: if it can't answer (its free daily
+  // quota is small), the fast model answers instead, and only then the device.
+  models.reason = createStepModel(ai, 'reason', settings, undefined, true);
+  const reasonFallback = createStepModel(ai, 'reason', { ...settings, cloudModel: fastCloudModel });
+  return { runPrivate, models, getDeviceStatus, reasonFallback, searchModel };
+}
+
 export type EnvoyStatus = DeviceStatus | 'checking';
 
 export interface EnvoyRuntime {
@@ -117,24 +138,10 @@ export function useEnvoy(config: EnvoyConfig): EnvoyRuntime {
     };
   }, [boot.app, refreshStatus]);
 
-  const deps = useMemo<Deps | null>(() => {
-    if (!boot.ai) return null;
-    const models = Object.fromEntries(
-      STEPS.map((s) => [s, createStepModel(boot.ai!, s, settings, SCHEMAS[s])]),
-    ) as Deps['models'];
-    if (fastCloud || settings.cloudModel === remote.fastCloudModel)
-      return { runPrivate, models, getDeviceStatus };
-    // The capable model (Gemini 4 Hydrogen) runs cloud-only: if it can't answer (its free daily
-    // quota is small), the fast model answers instead, and only then the device.
-    models.reason = createStepModel(boot.ai!, 'reason', settings, undefined, true);
-    const reasonFallback = createStepModel(boot.ai!, 'reason', {
-      ...settings,
-      cloudModel: remote.fastCloudModel,
-    });
-    // Web search (off unless the person turns it on per question): cloud only, Gemini 2.5 Flash-Lite.
-    const searchModel = createSearchModel(boot.ai!);
-    return { runPrivate, models, getDeviceStatus, reasonFallback, searchModel };
-  }, [boot.ai, settings, fastCloud, remote.fastCloudModel]);
+  const deps = useMemo<Deps | null>(
+    () => (boot.ai ? buildDeps(boot.ai, settings, fastCloud, remote.fastCloudModel) : null),
+    [boot.ai, settings, fastCloud, remote.fastCloudModel],
+  );
 
   const enablePrivateMode = useCallback(() => {
     if (!deps) return;
