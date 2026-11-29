@@ -51,7 +51,7 @@ describe('buildWiretap', () => {
       { ...opts, spans: [span('{{RENT * 1.10}}', 'EGP 9,350')] },
     );
     expect(v.cards.map((c) => c.kind)).toEqual(['device', 'out', 'in', 'worked']);
-    expect(v.sentChars).toBe('Clause 7: [RENT] ...'.length);
+    expect(v.sentChars).toBe('[RENT] ...'.length); // the document's text, not the label
     expect(v.nothingLeft).toBe(false);
     expect(v.cards[1]).toEqual({
       kind: 'out',
@@ -71,7 +71,7 @@ describe('buildWiretap', () => {
       payload: 'Clause 7: [RENT] a month.',
       refused: false,
     });
-    expect(v.sentChars).toBe('Clause 7: [RENT] a month.'.length);
+    expect(v.sentChars).toBe('[RENT] a month.'.length);
   });
 
   it('fallback-two-out: the refused request and the one that answered both left', () => {
@@ -131,5 +131,19 @@ describe('buildWiretap', () => {
     expect(v.cards).toEqual([{ kind: 'blocked', step: 'tripwire', payload: 'raw' }]);
     expect(v.nothingLeft).toBe(true);
     expect(v.sentChars).toBe(0);
+  });
+
+  it('counts a typed message against its own length (no "70 of 19 characters")', () => {
+    const msg = 'what is freediving?';
+    const prompt = `## Instructions
+X
+
+## Excerpt
+Question: Do what this message asks.
+
+Paragraph 1: ${msg}`;
+    const v = buildWiretap([out(110, prompt)], { docText: msg, cloudModel: 'm', since: 0 });
+    expect(v.sentChars).toBe(msg.length);
+    expect(v.docChars).toBe(msg.length);
   });
 });

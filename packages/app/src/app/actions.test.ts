@@ -14,7 +14,7 @@ describe('runAnalysis', () => {
     analyze.mockResolvedValueOnce(result('basic'));
     const out = await runAnalysis(deps, 'doc', 'Q?', 'downloading');
     expect(out.notice).toBe(
-      'Your on-device model is still downloading, so this run uses Basic protection.',
+      NOTICES.downloading,
     );
   });
 

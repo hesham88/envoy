@@ -9,6 +9,7 @@ import {
   assignTags,
   buildDetectPrompt,
   buildLocalAnswerPrompt,
+  INLINE_QUESTION,
   buildMinimizePrompt,
   buildReceipt,
   buildRoutePrompt,
@@ -415,12 +416,19 @@ export async function analyze(
   };
 }
 
-export function buildReasonPrompt(approvedOutbound: string, webSearch = false): string {
-  const source = webSearch
-    ? 'using the excerpt, and Google Search only for general facts it lacks (laws, rates, definitions). Never search for a tag in square brackets'
-    : 'using only the excerpt';
+export function buildReasonPrompt(
+  approvedOutbound: string,
+  webSearch = false,
+  /** Nothing was attached: the excerpt is the person's own message, not a document. */
+  inline = false,
+): string {
+  const search =
+    'Google Search only for general facts (laws, rates, definitions). Never search for a tag in square brackets';
+  const task = inline
+    ? `The excerpt is the user's own message, with private details masked as tags. Do what it asks, using your general knowledge${webSearch ? ` and ${search}` : ''}. Don't call it an excerpt or a paragraph.`
+    : `Do what the user asks, ${webSearch ? `using the excerpt, and ${search}` : 'using only the excerpt'}.`;
   return `## Instructions
-Do what the user asks, ${source}.
+${task}
 - If they ask a question, start with a one-sentence answer, then explain briefly.
 - If they ask you to write something (a reply, an email, a summary), write it in full, ready to send.
 Keep every tag in square brackets exactly as written. ${CLOUD_EXPRESSION_INSTRUCTION}
@@ -516,7 +524,8 @@ export async function answer(
     return { text: r.text, spans: [], source: 'on_device', lighter: false, receipt };
   }
 
-  let prompt = buildReasonPrompt(approvedOutbound);
+  const inline = analysis.question === INLINE_QUESTION;
+  let prompt = buildReasonPrompt(approvedOutbound, false, inline);
   const started = performance.now();
   // In the same queue as private steps, so it never runs while a private step's tripwire is up.
   let res;
@@ -536,7 +545,7 @@ export async function answer(
   let searched = false;
   let webSearchProblem: FallbackCause | undefined;
   if (opts.webSearch && deps.searchModel) {
-    const webPrompt = buildReasonPrompt(approvedOutbound, true);
+    const webPrompt = buildReasonPrompt(approvedOutbound, true, inline);
     try {
       res = await ask(deps.searchModel, webPrompt);
       prompt = webPrompt;

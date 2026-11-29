@@ -132,7 +132,16 @@ export function guardRoute(
   };
 }
 
+/** The question Envoy sets when the message itself is the document (nothing attached). */
+export const INLINE_QUESTION = 'Do what this message asks.';
+
 export function buildLocalAnswerPrompt(question: string, chunks: Chunk[]): string {
+  if (question === INLINE_QUESTION)
+    return `## Task
+Do what this message asks, in one to three sentences, using your general knowledge. Keep every tag in square brackets exactly as written.
+
+## Message
+${chunks.map((c) => c.text).join('\n')}`;
   return `## Task
 Answer the question in one or two sentences, using only these clauses. Name the clause you used. If the clauses do not say, reply exactly: The document does not say.
 
