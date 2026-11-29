@@ -9,7 +9,6 @@ import {
   diagnoseCloud,
   type AppCheckMode,
   type CloudProblem,
-  createSearchModel,
   createStepModel,
   DEFAULT_SETTINGS,
   getDeviceStatus,
@@ -33,7 +32,11 @@ const SCHEMAS: Partial<Record<Step, JsonSchema>> = {
 };
 const STEPS: Step[] = ['detect', 'minimize', 'route', 'answerLocal', 'reason'];
 
-/** The models each step uses. Web search is available with either cloud model. */
+/**
+ * The models each step uses. No web search model: Grounding with Google Search didn't answer on
+ * the free tier during judging (29 Nov 2026), so the switch was taken out; the cloud answers from
+ * the masked excerpt and its own knowledge.
+ */
 export function buildDeps(
   ai: Parameters<typeof createStepModel>[0],
   settings: RemoteSettings,
@@ -43,15 +46,13 @@ export function buildDeps(
   const models = Object.fromEntries(
     STEPS.map((s) => [s, createStepModel(ai, s, settings, SCHEMAS[s])]),
   ) as Deps['models'];
-  // Web search (off unless the person turns it on per question): cloud only, Gemini 2.5 Flash-Lite.
-  const searchModel = createSearchModel(ai);
   if (fastCloud || settings.cloudModel === fastCloudModel)
-    return { runPrivate, models, getDeviceStatus, searchModel };
+    return { runPrivate, models, getDeviceStatus };
   // The capable model (Gemini 4 Hydrogen) runs cloud-only: if it can't answer (its free daily
-  // quota is small), the fast model answers instead, and only then the device.
+  // quota is small) or takes too long, the fast model answers instead, and only then the device.
   models.reason = createStepModel(ai, 'reason', settings, undefined, true);
   const reasonFallback = createStepModel(ai, 'reason', { ...settings, cloudModel: fastCloudModel });
-  return { runPrivate, models, getDeviceStatus, reasonFallback, searchModel };
+  return { runPrivate, models, getDeviceStatus, reasonFallback };
 }
 
 export type EnvoyStatus = DeviceStatus | 'checking';

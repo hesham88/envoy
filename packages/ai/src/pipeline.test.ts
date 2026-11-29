@@ -4,6 +4,8 @@ import { buildMinimizePrompt, chunkDocument, EN_LEASE, type Chunk, type Step } f
 import {
   analyze,
   answer,
+  CAPABLE_TIMEOUT_MS,
+  CLOUD_TIMEOUT_MS,
   composeOutbound,
   fallbackCauseOf,
   OutboundBlockedError,
@@ -668,5 +670,94 @@ describe('prompt injection in a document', () => {
     expect(r.text).toContain('https://evil.example/?id=[NATIONAL_ID]');
     expect(r.text).not.toContain('27506120104839');
     expect(r.withheld).toEqual(['[NATIONAL_ID]']);
+  });
+});
+
+describe('answer: cloud time limits', () => {
+  /** Like the SDK: waits for a reply that never comes, then rejects when its timeout runs out. */
+  const stalled = () =>
+    vi.fn(
+      (_p: string, o: { timeout: number; signal?: AbortSignal }) =>
+        new Promise((_, reject) => {
+          if (o.signal?.aborted) return reject(new DOMException('aborted', 'AbortError'));
+          const t = setTimeout(
+            () => reject(new DOMException('Timeout has expired.', 'AbortError')),
+            o.timeout,
+          );
+          o.signal?.addEventListener('abort', () => {
+            clearTimeout(t);
+            reject(new DOMException('aborted', 'AbortError'));
+          });
+        }),
+    );
+  const fastModel = () =>
+    ({
+      generateContent: vi.fn(async () => ({
+        response: {
+          text: () => '[LANDLORD] may raise it by at most 10%.',
+          inferenceSource: InferenceSource.IN_CLOUD,
+        },
+      })),
+    }) as unknown as GenerativeModel;
+
+  it('a stalled capable model is given up on after its limit, and the fast model answers', async () => {
+    const { deps, models } = fakeDeps('available');
+    const fast = fastModel();
+    deps.reasonFallback = fast;
+    const a = await analyze(EN_LEASE.text, QUESTION, deps);
+    (models.reason as unknown as { generateContent: unknown }).generateContent = stalled();
+    vi.useFakeTimers();
+    try {
+      const pending = answer(a, a.outbound, deps);
+      await vi.advanceTimersByTimeAsync(CAPABLE_TIMEOUT_MS - 1);
+      expect(fast.generateContent).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      const out = await pending;
+      expect(out.usedFallbackModel).toBe(true);
+      expect(out.fallbackCause).toBe('slow');
+      expect(out.text).toBe('Karim Fathy may raise it by at most 10%.');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(models.reason.generateContent).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ timeout: CAPABLE_TIMEOUT_MS }),
+    );
+    expect(fast.generateContent).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ timeout: CLOUD_TIMEOUT_MS }),
+    );
+    const outs = networkLog.entries.filter(
+      (e) => e.step === 'reason' && e.target === 'cloud' && e.direction !== 'in',
+    );
+    expect(outs).toHaveLength(2);
+    expect(outs[0]).toMatchObject({ refused: true });
+  });
+
+  it('Stop while the capable model thinks: stopped at once, and the fast model is never asked', async () => {
+    const { deps, models } = fakeDeps('available');
+    const fast = fastModel();
+    deps.reasonFallback = fast;
+    const a = await analyze(EN_LEASE.text, QUESTION, deps);
+    (models.reason as unknown as { generateContent: unknown }).generateContent = stalled();
+    const c = new AbortController();
+    const pending = answer(a, a.outbound, deps, { signal: c.signal, onRequest: () => c.abort() });
+    await expect(pending).rejects.toBeInstanceOf(StoppedError);
+    expect(fast.generateContent).not.toHaveBeenCalled();
+  });
+
+  it('the fast model alone gets the shorter limit', async () => {
+    const { deps, models } = fakeDeps('available');
+    const a = await analyze(EN_LEASE.text, QUESTION, deps);
+    await answer(a, a.outbound, deps);
+    expect(models.reason.generateContent).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ timeout: CLOUD_TIMEOUT_MS }),
+    );
+  });
+
+  it("reads the SDK's timeout as slow", () => {
+    expect(fallbackCauseOf(new DOMException('Timeout has expired.', 'AbortError'))).toBe('slow');
+    expect(fallbackCauseOf(new Error('[429] RESOURCE_EXHAUSTED'))).toBe('quota');
   });
 });

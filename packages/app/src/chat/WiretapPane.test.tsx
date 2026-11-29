@@ -32,7 +32,7 @@ const sent: WiretapView = {
 describe('WiretapPane', () => {
   it('shows both sides, and says nothing has left when nothing has', () => {
     render(
-      <WiretapPane doc={null} values={[]} view={empty} open onClose={() => {}} overlay={false} />,
+      <WiretapPane doc={null} values={[]} view={empty} open onToggle={() => {}} overlay={false} />,
     );
     expect(screen.getByRole('heading', { name: 'What you see' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'What leaves' })).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe('WiretapPane', () => {
         values={['Karim Fathy', 'EGP 8,500']}
         view={empty}
         open
-        onClose={() => {}}
+        onToggle={() => {}}
         overlay={false}
       />,
     );
@@ -57,7 +57,7 @@ describe('WiretapPane', () => {
 
   it('shows the exact text sent, with tags marked, and the label that says what it is', () => {
     render(
-      <WiretapPane doc={doc} values={[]} view={sent} open onClose={() => {}} overlay={false} />,
+      <WiretapPane doc={doc} values={[]} view={sent} open onToggle={() => {}} overlay={false} />,
     );
     const leaves = screen.getByRole('region', { name: 'What leaves' });
     expect(
@@ -74,7 +74,7 @@ describe('WiretapPane', () => {
 
   it('counts what left against the whole document', () => {
     render(
-      <WiretapPane doc={doc} values={[]} view={sent} open onClose={() => {}} overlay={false} />,
+      <WiretapPane doc={doc} values={[]} view={sent} open onToggle={() => {}} overlay={false} />,
     );
     expect(
       screen.getByText('412 of 6,980 characters of your document left this device, masked'),
@@ -89,7 +89,7 @@ describe('WiretapPane', () => {
 
   it('shows worked-out values, and says plainly when one could not be worked out', () => {
     render(
-      <WiretapPane doc={doc} values={[]} view={sent} open onClose={() => {}} overlay={false} />,
+      <WiretapPane doc={doc} values={[]} view={sent} open onToggle={() => {}} overlay={false} />,
     );
     const worked = screen.getAllByTestId('wiretap-worked');
     expect(worked).toHaveLength(2);
@@ -100,7 +100,7 @@ describe('WiretapPane', () => {
 
   it('keeps device steps collapsed and labelled as staying here', () => {
     render(
-      <WiretapPane doc={doc} values={[]} view={sent} open onClose={() => {}} overlay={false} />,
+      <WiretapPane doc={doc} values={[]} view={sent} open onToggle={() => {}} overlay={false} />,
     );
     const device = screen.getByText('Stayed on this device', { exact: false }).closest('details')!;
     expect(device).not.toHaveAttribute('open');
@@ -109,13 +109,39 @@ describe('WiretapPane', () => {
   it('as an overlay it can be closed, and renders nothing when closed', async () => {
     const onClose = vi.fn();
     const { rerender } = render(
-      <WiretapPane doc={doc} values={[]} view={sent} open onClose={onClose} overlay />,
+      <WiretapPane doc={doc} values={[]} view={sent} open onToggle={onClose} overlay />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Close What leaves' }));
     expect(onClose).toHaveBeenCalledOnce();
     rerender(
-      <WiretapPane doc={doc} values={[]} view={sent} open={false} onClose={onClose} overlay />,
+      <WiretapPane doc={doc} values={[]} view={sent} open={false} onToggle={onClose} overlay />,
     );
     expect(screen.queryByRole('heading', { name: 'What leaves' })).toBeNull();
+  });
+  it('beside the thread it folds to a slim edge that says what left, and opens again', async () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <WiretapPane doc={doc} values={[]} view={sent} open onToggle={onToggle} overlay={false} />,
+    );
+    const fold = screen.getByRole('button', { name: 'Fold What leaves' });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(fold);
+    expect(onToggle).toHaveBeenCalledOnce();
+    rerender(
+      <WiretapPane
+        doc={doc}
+        values={[]}
+        view={sent}
+        open={false}
+        onToggle={onToggle}
+        overlay={false}
+      />,
+    );
+    expect(screen.queryByRole('heading', { name: 'What leaves' })).toBeNull();
+    expect(screen.getByText(/characters left this device, masked/)).toBeInTheDocument();
+    const reopen = screen.getByRole('button', { name: 'Open What leaves' });
+    expect(reopen).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(reopen);
+    expect(onToggle).toHaveBeenCalledTimes(2);
   });
 });

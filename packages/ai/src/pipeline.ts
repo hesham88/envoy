@@ -438,13 +438,27 @@ Explain what the text says; don't give legal or financial advice.
 ${approvedOutbound}`;
 }
 
-export type FallbackCause = 'quota' | 'busy' | 'other';
-/** Reads a Firebase AI Logic error: 429 / RESOURCE_EXHAUSTED is the quota; 500/503 or "high demand" is busy. */
+export type FallbackCause = 'quota' | 'busy' | 'slow' | 'other';
+
+/**
+ * How long one cloud request may take. Without a limit the SDK waits 180 s, and the capable model
+ * (Gemini 4 Hydrogen, usually 10 to 50 s) once took 183 s before the fast model answered. It runs
+ * in the same queue as every other step, so a stuck request also held up the turns after it.
+ */
+export const CLOUD_TIMEOUT_MS = 30_000;
+export const CAPABLE_TIMEOUT_MS = 70_000;
+
+/**
+ * Reads a Firebase AI Logic error: 429 / RESOURCE_EXHAUSTED is the quota; 500/503 or "high demand"
+ * is busy; the SDK's own timeout (an AbortError the person didn't cause) is slow.
+ */
 export function fallbackCauseOf(e: unknown): FallbackCause {
   const text =
     e instanceof Error
       ? `${e.message} ${String((e as { customErrorData?: unknown }).customErrorData ?? '')}`
       : String(e);
+  if ((e instanceof Error && e.name === 'AbortError') || /Timeout has expired/i.test(text))
+    return 'slow';
   if (/\b429\b|RESOURCE_EXHAUSTED|quota/i.test(text)) return 'quota';
   if (/\b50[03]\b|UNAVAILABLE|INTERNAL|high demand|overloaded/i.test(text)) return 'busy';
   return 'other';
@@ -532,14 +546,16 @@ export async function answer(
   let usedFallbackModel = false;
   let fallbackCause: FallbackCause | undefined;
   let requestLeft = false;
-  const ask = (model: GenerativeModel, p = prompt) =>
+  // Every cloud request has a time limit (see CLOUD_TIMEOUT_MS); the capable model gets longer.
+  const ask = (model: GenerativeModel, p = prompt, timeout = CLOUD_TIMEOUT_MS) =>
     inAiQueue(() => {
       if (opts.signal?.aborted) throw stoppedError();
       requestLeft = true;
       opts.onRequest?.();
-      return opts.signal
-        ? model.generateContent(p, { signal: opts.signal })
-        : model.generateContent(p);
+      return model.generateContent(p, {
+        timeout,
+        ...(opts.signal ? { signal: opts.signal } : {}),
+      });
     });
   // Web search, when the person asked for it. Refused: the excerpt alone answers, and it says so.
   let searched = false;
@@ -565,7 +581,12 @@ export async function answer(
   }
   if (!res)
     try {
-      res = await ask(deps.models.reason);
+      // With a fallback behind it, the reasoning model is the capable one: it may think longer.
+      res = await ask(
+        deps.models.reason,
+        prompt,
+        deps.reasonFallback ? CAPABLE_TIMEOUT_MS : CLOUD_TIMEOUT_MS,
+      );
     } catch (e) {
       if (opts.signal?.aborted) {
         // Stopped mid-flight: the excerpt had left, so the ledger shows it; the reply is discarded.
