@@ -9,6 +9,7 @@ import {
   diagnoseCloud,
   type AppCheckMode,
   type CloudProblem,
+  createSearchModel,
   createStepModel,
   DEFAULT_SETTINGS,
   getDeviceStatus,
@@ -130,7 +131,9 @@ export function useEnvoy(config: EnvoyConfig): EnvoyRuntime {
       ...settings,
       cloudModel: remote.fastCloudModel,
     });
-    return { runPrivate, models, getDeviceStatus, reasonFallback };
+    // Web search (off unless the person turns it on per question): cloud only, Gemini 2.5 Flash-Lite.
+    const searchModel = createSearchModel(boot.ai!);
+    return { runPrivate, models, getDeviceStatus, reasonFallback, searchModel };
   }, [boot.ai, settings, fastCloud, remote.fastCloudModel]);
 
   const enablePrivateMode = useCallback(() => {

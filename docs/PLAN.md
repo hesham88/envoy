@@ -6,6 +6,14 @@ Design: `docs/superpowers/specs/2026-11-22-envoy-design.md` · Current plan: `do
 
 Companion artifacts (owner's claude.ai): [plan doc](https://claude.ai/artifact/16tr6t9mttMYwaWLdh8rkH) · [mockups](https://claude.ai/artifact/5jsHsbktxxskhCPpm69Pni) · [pitch deck](https://claude.ai/artifact/BF5tb3wC4S2ubRymjDqTv6)
 
+## Status 2026-11-29 (owner requests on freeze day)
+
+- **Guard false block fixed** (#81): a one-digit amount ("¢7", OCR noise) made every bare 7 a leak. One-digit amounts now need their currency. The blocked box shows each detail in context with **Hide it**. Red-team suite unchanged (282/282, 0/70).
+- **Stop** (#82): cancels on-device reading or the cloud request (AbortSignal); the ledger records a request that had left (`stopped`).
+- **Side panel drawer, footer disclaimer, social links** (#83): "Envoy is AI and can make mistakes."; Discord, Instagram, Facebook, LinkedIn.
+- **Web search (wired, off by default):** Grounding with Google Search on `gemini-2.5-flash-lite` (Gemini 3.x has no free-tier grounding). Notice before approval, numbered citations, sources, Google's Search Suggestions shown with the answer (shadow root, sanitized). Refused: the excerpt alone answers and says why.
+- **Social images:** `docs/img/social/` (Facebook profile and cover, LinkedIn banner), from `scripts/make-social-images.mjs`.
+
 ## Status 2026-11-27 (last batch before submission)
 
 - **Landing:** each sentence of the slogan on its own line; "Five steps" is now a step walkthrough (this device, the guard, the cloud; plays only on screen, pause button, reduced motion respected); the guard section describes firebase-js-sdk #10635 as an open report we haven't reproduced ("Every private step is checked twice"); "Built on Firebase, on purpose" (AI Logic, App Check, Remote Config, Hosting, the Android SDK; Auth and Firestore left out on purpose). (#65, #68)

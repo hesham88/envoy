@@ -224,6 +224,85 @@ describe('selectClausesBatched', () => {
   });
 });
 
+describe('answer with web search', () => {
+  const searchModel = (impl: () => Promise<unknown>) =>
+    ({ generateContent: vi.fn(impl) }) as unknown as GenerativeModel;
+
+  it('off: the search model is never asked', async () => {
+    const { deps } = fakeDeps('available');
+    deps.searchModel = searchModel(async () => ({}));
+    const a = await analyze(EN_LEASE.text, QUESTION, deps);
+    const out = await answer(a, a.outbound, deps);
+    expect(deps.searchModel.generateContent).not.toHaveBeenCalled();
+    expect(out.grounding).toBeUndefined();
+  });
+
+  it('on: the masked excerpt goes to the search model, and the answer cites its sources', async () => {
+    const { deps, models } = fakeDeps('available');
+    deps.searchModel = searchModel(async () => ({
+      response: {
+        text: () => '[LANDLORD] may raise it by at most 10%. The civil code allows this.',
+        inferenceSource: InferenceSource.IN_CLOUD,
+        candidates: [
+          {
+            groundingMetadata: {
+              webSearchQueries: ['rent increase cap civil code'],
+              searchEntryPoint: { renderedContent: '<div>chips</div>' },
+              groundingChunks: [{ web: { uri: 'https://example.org/law', title: 'example.org' } }],
+              groundingSupports: [
+                {
+                  segment: {
+                    partIndex: 0,
+                    startIndex: 0,
+                    endIndex: 0,
+                    text: 'The civil code allows this.',
+                  },
+                  groundingChunkIndices: [0],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    }));
+    const a = await analyze(EN_LEASE.text, QUESTION, deps);
+    const out = await answer(a, a.outbound, deps, { webSearch: true });
+    const sent = (deps.searchModel.generateContent as ReturnType<typeof vi.fn>).mock
+      .calls[0]![0] as string;
+    expect(sent).toContain('Google Search only for general facts');
+    expect(sent).not.toMatch(/8,500|Karim Fathy|EG38/);
+    expect(models.reason.generateContent).not.toHaveBeenCalledWith(
+      expect.stringContaining('## Excerpt'),
+    );
+    expect(out.text).toBe(
+      'Karim Fathy may raise it by at most 10%. The civil code allows this.[1]',
+    );
+    expect(out.grounding).toEqual({
+      queries: ['rent increase cap civil code'],
+      sources: [{ n: 1, title: 'example.org', uri: 'https://example.org/law' }],
+      suggestionsHtml: '<div>chips</div>',
+    });
+  });
+
+  it('refused: the excerpt alone answers, it says why, and the ledger shows the refused request', async () => {
+    const { deps } = fakeDeps('available');
+    deps.searchModel = searchModel(async () => {
+      throw new Error('[429] RESOURCE_EXHAUSTED');
+    });
+    const a = await analyze(EN_LEASE.text, QUESTION, deps);
+    const out = await answer(a, a.outbound, deps, { webSearch: true });
+    expect(out.source).toBe('in_cloud');
+    expect(out.grounding).toBeUndefined();
+    expect(out.webSearchProblem).toBe('quota');
+    const outs = networkLog.entries.filter(
+      (e) => e.step === 'reason' && e.target === 'cloud' && e.direction !== 'in',
+    );
+    expect(outs).toHaveLength(2);
+    expect(outs[0]).toMatchObject({ refused: true });
+    expect(outs[1]!.payload).toContain('using only the excerpt');
+  });
+});
+
 describe('answer', () => {
   it('Stop before the request starts: nothing is sent', async () => {
     const { deps, models } = fakeDeps('available');
