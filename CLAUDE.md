@@ -2,6 +2,12 @@
 
 Envoy is our entry for the Firebase **#BuildHybridAI 2026** hackathon. Hard deadline: **Mon 30 Nov 2026, 2:00 PM PT (00:00 Tue 1 Dec Cairo)**. Our target: submitted by Mon 30 Nov, 6:00 PM Cairo.
 
+## FROZEN for judging (owner decision, 29 Nov 2026): no changes until 21 Dec 2026
+Judging ends **17 Dec 2026**; winners are announced **21 Dec 2026**. Until then the submission stays exactly as judged.
+- `main` is locked on GitHub, and the judged snapshot is tag `judging-2026-11-29`. Don't push, merge, deploy, retag or edit releases.
+- Don't change the Firebase project (Hosting, App Check, Remote Config, API keys, quotas) or the Chrome Web Store listing, and don't run evals or probes against it.
+- Only the owner can lift the freeze. If something breaks, report it to the owner; don't fix it on your own.
+
 ## Read first, every session
 1. `docs/HACKATHON_RULES.md`: contest rules, eligibility, submission checklist, and what must never be committed. **Non-negotiable.**
 2. `docs/BRIEF.md`: the product and build brief. Read its **Amendments** block first.
