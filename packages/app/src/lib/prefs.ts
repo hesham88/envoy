@@ -9,6 +9,8 @@ export const PREF_KEYS = {
   cloudModel: 'envoy.pref.cloudModel',
   /** 'on' | 'off': whether answered chats are saved, encrypted, on this device. Off by default. */
   keepHistory: 'envoy.pref.keepHistory',
+  /** 'open' | 'closed': the web app's side panel, folded to icons or open. */
+  rail: 'envoy.pref.rail',
 } as const;
 
 export function readPref<T extends string>(key: string, allowed: readonly T[]): T | null {
