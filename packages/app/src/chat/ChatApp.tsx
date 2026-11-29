@@ -18,7 +18,6 @@ import {
   Plus,
   History,
   ScrollText,
-  Globe,
   ShieldCheck,
   Square,
   WifiOff,
@@ -29,7 +28,6 @@ import {
   answer,
   composeOutbound,
   networkLog,
-  SEARCH_MODEL,
   StoppedError,
   type AnalyzeProgress,
 } from '@envoy/ai';
@@ -90,8 +88,6 @@ interface Turn {
   session: SessionState;
   progress: AnalyzeProgress | null;
   localOnly: boolean;
-  /** The person turned on web search for this turn's cloud step. */
-  webSearch?: boolean;
   startedAt: number;
   /** The message itself was the document (no attachment). */
   inline: boolean;
@@ -117,6 +113,9 @@ export function cloudErrorMessage(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   if (/quota|RESOURCE_EXHAUSTED|\b429\b|rate.?limit/i.test(msg))
     return 'The cloud model has reached its usage limit for now. Try again in a minute, switch the cloud model in the composer, or turn on Local only.';
+  // Envoy's own time limit on a cloud request (Stop is handled before this is reached).
+  if ((e instanceof Error && e.name === 'AbortError') || /Timeout has expired/i.test(msg))
+    return 'The cloud model took too long to answer, so Envoy stopped waiting. Try again, or turn on Local only to answer on this device.';
   if (/failed to fetch|network|offline/i.test(msg))
     return "Couldn't reach the cloud. Check your connection, or turn on Local only to answer on this device.";
   return msg;
@@ -190,6 +189,7 @@ export const CLOUD_FAILED_TEXT = {
 const FALLBACK_TEXT = {
   quota: 'has used up its free daily limit',
   busy: 'is busy right now (Google reported high demand)',
+  slow: 'took too long',
   other: "didn't answer",
 } as const;
 
@@ -225,14 +225,11 @@ export function ChatApp({
 }: ChatAppProps) {
   const panel = layout === 'panel';
   const [turns, setTurns] = useState<Turn[]>([]);
-  const turnsRef = useRef(turns);
-  turnsRef.current = turns;
   const [doc, setDoc] = useState<SessionDoc | null>(null);
   const [draft, setDraft] = useState('');
   const [attachError, setAttachError] = useState<string | null>(null);
   const [imageNote, setImageNote] = useState<string | null>(null);
   const [localOnly, setLocalOnly] = useState(false);
-  const [webSearch, setWebSearch] = useState(false);
   const vault = useVault();
   // History is opt-in: answered chats are saved (encrypted) only after the person turns it on.
   const [keepHistory, setKeepHistory] = usePref(PREF_KEYS.keepHistory, ON_OFF);
@@ -396,7 +393,6 @@ export function ChatApp({
         session: { ...start, question: message },
         progress: null,
         localOnly,
-        webSearch: webSearch && !localOnly && !cloudHandoff,
         inline,
         startedAt: Date.now(),
       },
@@ -503,32 +499,21 @@ export function ChatApp({
         ...(selectedIds ? { selectedIds } : {}),
         signal: f.controller.signal,
         onRequest: () => (f.sent = true),
-        webSearch: turnsRef.current.find((t) => t.id === id)?.webSearch === true,
       });
       if (f.controller.signal.aborted) return;
       // The cloud step fell back to the device: find out why, so the answer can say so.
-      const searchedResult = answered.grounding
-        ? { ...answered, cloudModelUsed: SEARCH_MODEL }
-        : answered.webSearchProblem
+      const result = answered.lighter
+        ? {
+            ...answered,
+            cloudProblem: (await runtime.diagnoseCloud?.().catch(() => undefined))?.message,
+          }
+        : answered.usedFallbackModel
           ? {
               ...answered,
-              cloudProblem: `Web search ${FALLBACK_TEXT[answered.webSearchProblem]}, so this answer uses the excerpt only.`,
+              cloudModelUsed: runtime.settings.fastCloudModel,
+              cloudProblem: `${runtime.settings.cloudModel} ${FALLBACK_TEXT[answered.fallbackCause ?? 'other']}, so ${runtime.settings.fastCloudModel} answered instead.`,
             }
-          : null;
-      const result = searchedResult
-        ? searchedResult
-        : answered.lighter
-          ? {
-              ...answered,
-              cloudProblem: (await runtime.diagnoseCloud?.().catch(() => undefined))?.message,
-            }
-          : answered.usedFallbackModel
-            ? {
-                ...answered,
-                cloudModelUsed: runtime.settings.fastCloudModel,
-                cloudProblem: `${runtime.settings.cloudModel} ${FALLBACK_TEXT[answered.fallbackCause ?? 'other']}, so ${runtime.settings.fastCloudModel} answered instead.`,
-              }
-            : answered;
+          : answered;
       dispatch({ type: 'ANSWER_DONE', result });
     } catch (e) {
       // Stopped: STOP already updated the turn, and there is nothing to diagnose.
@@ -1020,19 +1005,6 @@ export function ChatApp({
                   >
                     Local only
                   </button>
-                  {!cloudHandoff && runtime.deps?.searchModel && (
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={webSearch && !localOnly}
-                      disabled={localOnly}
-                      onClick={() => setWebSearch((v) => !v)}
-                      title={`Let the cloud step also search Google (${SEARCH_MODEL}). Off: it answers from your attachment only. Only the masked excerpt you approve is sent either way.`}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] disabled:opacity-40 ${webSearch && !localOnly ? 'border-cloud/60 bg-cloud-tint text-cloud-on-tint' : 'border-line text-muted hover:text-ink'}`}
-                    >
-                      <Globe size={13} aria-hidden="true" /> Web search
-                    </button>
-                  )}
                   {runtime.setFastCloud && (
                     <div
                       role="radiogroup"
@@ -1093,7 +1065,7 @@ export function ChatApp({
         values={wireValues}
         view={wireView}
         open={wiretapOpen}
-        onClose={toggleWiretap}
+        onToggle={toggleWiretap}
         overlay={panel || !wideScreen}
       />
       {dragging && (
@@ -1253,7 +1225,6 @@ function TurnView({
               onHold={onHold}
               onRelease={onRelease}
               localOnly={turn.localOnly}
-              webSearch={turn.webSearch === true}
               handoff={handoff}
             />
           )}
@@ -1270,7 +1241,9 @@ function TurnView({
                 ? 'Reading on this device. Nothing has left it.'
                 : s.phase === 'held'
                   ? 'Waiting for the network. Nothing has left this device.'
-                  : 'Sending the masked excerpt you approved.'}
+                  : runtime.setFastCloud && runtime.fastCloud === false
+                    ? `Sending the masked excerpt you approved. ${runtime.settings.cloudModel} thinks carefully, so this can take up to a minute; if it takes longer, ${runtime.settings.fastCloudModel} answers instead.`
+                    : 'Sending the masked excerpt you approved.'}
             </span>
             <button
               type="button"
@@ -1312,10 +1285,8 @@ function Approval({
   onHold,
   onRelease,
   localOnly,
-  webSearch,
   handoff,
 }: {
-  webSearch: boolean;
   handoff: { url: string } | null;
   session: SessionState;
   dispatch: (a: SessionAction) => void;
@@ -1459,19 +1430,6 @@ function Approval({
           This question needs cloud reasoning, which this build of the extension doesn't call.
           Continue in Envoy on the web: paste the same text there, and it runs the same on-device
           check and shows you this excerpt again before anything is sent.
-        </p>
-      )}
-      {webSearch && session.phase !== 'held' && (
-        <p
-          role="note"
-          className="m-0 flex items-start gap-2 rounded-[12px] border border-cloud/50 bg-cloud-tint/30 px-4 py-3 text-[14px] leading-relaxed text-ink"
-        >
-          <Globe size={16} aria-hidden="true" className="mt-0.5 flex-none text-cloud" />
-          <span>
-            <b>Web search is on.</b> {SEARCH_MODEL} may also search Google to answer. It sees only
-            the masked excerpt below, so any search carries tags at most. The answer lists its
-            sources.
-          </span>
         </p>
       )}
       {session.phase !== 'held' && (

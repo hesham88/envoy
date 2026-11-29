@@ -9,6 +9,8 @@ Companion artifacts (owner's claude.ai): [plan doc](https://claude.ai/artifact/1
 ## Status 2026-11-29 (owner requests on freeze day)
 
 - **FROZEN until 21 Dec 2026** (judging ends 17 Dec, winners 21 Dec): tag `judging-2026-11-29`, `main` locked on GitHub, the browser API key limited to the live site and the extension, preview channels removed. See the freeze note in `CLAUDE.md`.
+- **Owner-approved fixes after the freeze (#89):** the **What you see / What leaves** pane folds to a slim edge beside the thread, like the side panel, and shows whether anything left. **Web search removed** from the composer: on the live site it didn't answer on the free tier ("Web search didn't answer"), and the plain cloud answer is good (the grounding code stays in `@envoy/ai`, unused). **Hydrogen "loading forever" fixed:** no time limit meant the SDK's 180 s default (the 26 Nov take fell back after 183 s), and the stuck request held the queue for later turns. Every cloud request now has a limit: 70 s for Gemini 4 Hydrogen, 30 s otherwise. Past it, Flash-Lite answers and says Hydrogen "took too long"; the waiting line says it can take up to a minute.
+- **Chrome Web Store:** 0.1.5 submitted by the owner (29 Nov), built from 798a9cc, so the extension doesn't carry #88/#89 (they matter on the website).
 - **Web search fix (#86):** with the default Fast model, the search model was never created (found by the live E2E). Live E2E after the fix: 21/21 smoke checks + Stop held in flight 3/3.
 
 - **Guard false block fixed** (#81): a one-digit amount ("¢7", OCR noise) made every bare 7 a leak. One-digit amounts now need their currency. The blocked box shows each detail in context with **Hide it**. Red-team suite unchanged (282/282, 0/70).

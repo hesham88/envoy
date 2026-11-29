@@ -9,7 +9,6 @@ vi.mock('@envoy/ai', async (orig) => ({
       cloudOnly: !!cloudOnly,
     }),
   ),
-  createSearchModel: vi.fn(() => ({ search: true })),
 }));
 
 const { buildDeps } = await import('./useEnvoy');
@@ -22,20 +21,20 @@ const settings = {
 const ai = {} as Parameters<typeof buildDeps>[0];
 
 describe('buildDeps', () => {
-  it('has web search with the fast cloud model (the default)', () => {
+  it('the fast cloud model (the default): no fallback and no web search', () => {
     const d = buildDeps(
       ai,
       { ...settings, cloudModel: settings.fastCloudModel },
       true,
       settings.fastCloudModel,
     );
-    expect(d.searchModel).toEqual({ search: true });
+    expect(d.searchModel).toBeUndefined();
     expect(d.reasonFallback).toBeUndefined();
   });
 
-  it('has web search with the capable model too, plus the fast fallback', () => {
+  it('the capable model runs cloud-only, with the fast model behind it, and no web search', () => {
     const d = buildDeps(ai, settings, false, settings.fastCloudModel);
-    expect(d.searchModel).toEqual({ search: true });
+    expect(d.searchModel).toBeUndefined();
     expect(d.models.reason).toMatchObject({ model: 'gemini-4-hydrogen', cloudOnly: true });
     expect(d.reasonFallback).toMatchObject({ model: 'gemini-3.5-flash-lite' });
   });

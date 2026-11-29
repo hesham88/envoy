@@ -62,15 +62,12 @@ function setup() {
 beforeEach(() => networkLog.clear());
 afterEach(() => vi.restoreAllMocks());
 
-describe('ChatApp web search', () => {
-  it('is off by default: the answer comes from the attachment only', async () => {
+describe('ChatApp cloud models', () => {
+  it('has no Web search switch: the cloud answers from the approved excerpt alone', async () => {
     const user = userEvent.setup();
     const { runtime, reason, search } = setup();
     render(<ChatApp runtime={runtime} />);
-    expect(screen.getByRole('switch', { name: /Web search/ })).toHaveAttribute(
-      'aria-checked',
-      'false',
-    );
+    expect(screen.queryByRole('switch', { name: /Web search/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: Q }));
     await user.click(await screen.findByRole('button', { name: 'Approve and send' }));
     await screen.findByText('At most 10% a year.');
@@ -78,31 +75,42 @@ describe('ChatApp web search', () => {
     expect(reason).toHaveBeenCalledTimes(1);
   });
 
-  it('on: says so before approval, then shows the cited sources', async () => {
-    const user = userEvent.setup();
-    const { runtime, reason, search } = setup();
-    render(<ChatApp runtime={runtime} />);
-    await user.click(screen.getByRole('switch', { name: /Web search/ }));
-    await user.click(screen.getByRole('button', { name: Q }));
-    expect(await screen.findByText(/Web search is on\./)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Approve and send' }));
-    expect(await screen.findByRole('link', { name: 'example.org' })).toHaveAttribute(
-      'href',
-      'https://example.org/rent',
-    );
-    expect(screen.getByText(/"rent increase cap"/)).toBeInTheDocument();
-    expect(search).toHaveBeenCalledTimes(1);
-    expect(reason).not.toHaveBeenCalled();
-  });
-
-  it('is off and disabled while Local only is on', async () => {
+  it('the capable model took too long: the fast model answers, and the answer says why', async () => {
     const user = userEvent.setup();
     const { runtime } = setup();
-    render(<ChatApp runtime={runtime} />);
-    await user.click(screen.getByRole('switch', { name: /Web search/ }));
-    await user.click(screen.getByRole('switch', { name: /Local only/ }));
-    const web = screen.getByRole('switch', { name: /Web search/ });
-    expect(web).toBeDisabled();
-    expect(web).toHaveAttribute('aria-checked', 'false');
+    let release: (v: unknown) => void = () => {};
+    const reason = vi.fn(
+      () =>
+        new Promise((_, reject) => {
+          release = () => reject(new DOMException('Timeout has expired.', 'AbortError'));
+        }),
+    );
+    const fast = vi.fn(async (_p: string) => ({
+      response: { text: () => 'At most 10% a year.', inferenceSource: InferenceSource.IN_CLOUD },
+    }));
+    const capable: EnvoyRuntime = {
+      ...runtime,
+      fastCloud: false,
+      setFastCloud: vi.fn(),
+      deps: {
+        ...runtime.deps!,
+        models: { reason: { generateContent: reason } },
+        reasonFallback: { generateContent: fast },
+      } as unknown as Deps,
+    };
+    render(<ChatApp runtime={capable} />);
+    await user.click(screen.getByRole('button', { name: Q }));
+    await user.click(await screen.findByRole('button', { name: 'Approve and send' }));
+    expect(
+      await screen.findByText(/gemini-3\.8-flash thinks carefully, so this can take up to a minute/),
+    ).toBeInTheDocument();
+    release(undefined);
+    await screen.findByText('At most 10% a year.');
+    expect(
+      screen.getByText(
+        'gemini-3.8-flash took too long, so gemini-3.5-flash-lite answered instead.',
+        { exact: false },
+      ),
+    ).toBeInTheDocument();
   });
 });

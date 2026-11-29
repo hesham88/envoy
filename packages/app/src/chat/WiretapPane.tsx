@@ -1,5 +1,14 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Check, Cpu, ShieldAlert, X } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Check,
+  Cpu,
+  PanelRightClose,
+  PanelRightOpen,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
 import type { SessionDoc } from '../app/session';
 import { PhotoPreview } from '../components/PhotoPreview';
 import type { WiretapCard, WiretapView } from './wiretap';
@@ -86,7 +95,7 @@ function Card({ card }: { card: WiretapCard }) {
             Sent to {card.model}
             {card.refused && (
               <span className="font-normal text-muted">
-                : refused (quota or busy), so it was asked again below
+                : no answer (quota, busy or too slow), so it was asked again below
               </span>
             )}
           </p>
@@ -154,7 +163,7 @@ export function WiretapPane({
   values,
   view,
   open,
-  onClose,
+  onToggle,
   overlay,
 }: {
   doc: SessionDoc | null;
@@ -162,25 +171,69 @@ export function WiretapPane({
   values: readonly string[];
   view: WiretapView;
   open: boolean;
-  onClose: () => void;
+  /** Opens or folds (beside the thread) or closes (as an overlay) the pane. */
+  onToggle: () => void;
   /** Over the thread (narrow screens, side panel) rather than beside it. */
   overlay: boolean;
 }) {
   const seeId = useId();
   const leavesId = useId();
+  const paneId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open || !overlay) return;
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onToggle();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, overlay, onClose]);
+  }, [open, overlay, onToggle]);
+
+  // Folded beside the thread: a slim drawer edge, like the folded side panel on the left.
+  if (!open && !overlay)
+    return (
+      <aside
+        id={paneId}
+        aria-label="Wiretap (folded)"
+        className="sticky top-0 flex h-screen w-[68px] flex-none flex-col items-center gap-4 border-l border-line bg-uv-deep px-2 py-5"
+      >
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={false}
+          aria-controls={paneId}
+          aria-label="Open What leaves"
+          title="Open What leaves"
+          className="grid size-9 place-items-center rounded-[10px] text-muted hover:bg-surface hover:text-ink"
+        >
+          <PanelRightOpen size={18} aria-hidden="true" />
+        </button>
+        <span
+          title={
+            view.nothingLeft
+              ? 'Nothing has left this device.'
+              : `${fmt(view.sentChars)} characters left this device, masked`
+          }
+          className={`grid size-11 place-items-center rounded-[12px] border ${view.nothingLeft ? 'border-device/60 text-device' : 'border-cloud/60 text-cloud'}`}
+        >
+          {view.nothingLeft ? (
+            <Check size={18} aria-hidden="true" />
+          ) : (
+            <ArrowUpRight size={18} aria-hidden="true" />
+          )}
+          <span className="sr-only">
+            {view.nothingLeft
+              ? 'Nothing has left this device.'
+              : `${fmt(view.sentChars)} characters left this device, masked`}
+          </span>
+        </span>
+      </aside>
+    );
   if (!open) return null;
 
   const share = view.docChars ? Math.min(1, view.sentChars / view.docChars) : 0;
   return (
     <aside
+      id={paneId}
       aria-label="Wiretap: what you see and what leaves"
       className={
         overlay
@@ -204,15 +257,27 @@ export function WiretapPane({
               {doc ? `${doc.title}. ` : ''}Highlighted values stay on this device.
             </p>
           </div>
-          {overlay && (
+          {overlay ? (
             <button
               ref={closeRef}
               type="button"
-              onClick={onClose}
+              onClick={onToggle}
               aria-label="Close What leaves"
               className="grid size-9 flex-none place-items-center rounded-[10px] border border-line text-muted hover:text-ink"
             >
               <X size={17} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-expanded
+              aria-controls={paneId}
+              aria-label="Fold What leaves"
+              title="Fold What leaves"
+              className="grid size-9 flex-none place-items-center rounded-[10px] text-muted hover:bg-surface hover:text-ink"
+            >
+              <PanelRightClose size={18} aria-hidden="true" />
             </button>
           )}
         </div>
