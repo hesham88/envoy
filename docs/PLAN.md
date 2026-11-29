@@ -8,6 +8,9 @@ Companion artifacts (owner's claude.ai): [plan doc](https://claude.ai/artifact/1
 
 ## Status 2026-11-29 (owner requests on freeze day)
 
+- **FROZEN until 21 Dec 2026** (judging ends 17 Dec, winners 21 Dec): tag `judging-2026-11-29`, `main` locked on GitHub, the browser API key limited to the live site and the extension, preview channels removed. See the freeze note in `CLAUDE.md`.
+- **Web search fix (#86):** with the default Fast model, the search model was never created (found by the live E2E). Live E2E after the fix: 21/21 smoke checks + Stop held in flight 3/3.
+
 - **Guard false block fixed** (#81): a one-digit amount ("¢7", OCR noise) made every bare 7 a leak. One-digit amounts now need their currency. The blocked box shows each detail in context with **Hide it**. Red-team suite unchanged (282/282, 0/70).
 - **Stop** (#82): cancels on-device reading or the cloud request (AbortSignal); the ledger records a request that had left (`stopped`).
 - **Side panel drawer, footer disclaimer, social links** (#83): "Envoy is AI and can make mistakes."; Discord, Instagram, Facebook, LinkedIn.
