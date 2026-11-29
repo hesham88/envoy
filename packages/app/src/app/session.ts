@@ -11,9 +11,20 @@ export type AnswerResult = Awaited<ReturnType<typeof answer>> & {
   /** The cloud model that actually answered, when it wasn't the chosen one. */
   cloudModelUsed?: string;
 };
-/** `held`: approved while offline; the masked request waits in memory for the network. */
+/**
+ * `held`: approved while offline; the masked request waits in memory for the network.
+ * `stopped`: the person pressed Stop; anything that arrives for this turn afterwards is dropped.
+ */
 export type Phase =
-  'idle' | 'loaded' | 'analyzing' | 'review' | 'held' | 'sending' | 'answered' | 'error';
+  | 'idle'
+  | 'loaded'
+  | 'analyzing'
+  | 'review'
+  | 'held'
+  | 'sending'
+  | 'answered'
+  | 'error'
+  | 'stopped';
 
 export interface SessionDoc {
   title: string;
@@ -36,6 +47,8 @@ export interface SessionState {
   editedOutbound: string | null;
   result: AnswerResult | null;
   error: string | null;
+  /** Set by STOP: whether the approved excerpt had already left the device. */
+  stoppedAfterSend?: boolean;
 }
 
 export type SessionAction =
@@ -51,6 +64,8 @@ export type SessionAction =
   | { type: 'SEND_START' }
   | { type: 'ANSWER_DONE'; result: AnswerResult }
   | { type: 'FAIL'; message: string }
+  /** `sent`: the approved excerpt had already left when Stop was pressed. */
+  | { type: 'STOP'; sent: boolean }
   | { type: 'CLEAR' };
 
 export const initialSession: SessionState = {
@@ -76,6 +91,7 @@ const resetReview = {
   editedOutbound: null,
   result: null,
   error: null,
+  stoppedAfterSend: undefined,
 };
 
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
@@ -85,7 +101,12 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return { ...state, ...resetReview, phase: 'loaded', doc: action.doc };
     case 'SET_QUESTION':
       if (state.phase === 'analyzing' || state.phase === 'sending') return state;
-      if (state.phase === 'review' || state.phase === 'answered' || state.phase === 'error') {
+      if (
+        state.phase === 'review' ||
+        state.phase === 'answered' ||
+        state.phase === 'error' ||
+        state.phase === 'stopped'
+      ) {
         return {
           ...state,
           ...resetReview,
@@ -98,7 +119,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       if (
         !state.doc ||
         !state.question.trim() ||
-        (state.phase !== 'loaded' && state.phase !== 'error')
+        (state.phase !== 'loaded' && state.phase !== 'error' && state.phase !== 'stopped')
       )
         return state;
       return { ...state, ...resetReview, phase: 'analyzing' };
@@ -138,7 +159,12 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       if (state.phase !== 'sending') return state;
       return { ...state, phase: 'answered', result: action.result };
     case 'FAIL':
+      if (state.phase === 'stopped') return state; // a late error from a stopped flight
       return { ...state, phase: 'error', error: action.message };
+    case 'STOP':
+      if (state.phase !== 'analyzing' && state.phase !== 'sending' && state.phase !== 'held')
+        return state;
+      return { ...state, phase: 'stopped', stoppedAfterSend: action.sent };
     case 'CLEAR':
       return initialSession;
   }
