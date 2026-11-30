@@ -16,6 +16,8 @@ import { UvDemo } from './UvDemo';
 import { DEMO_VIDEO_ID } from './demo-video';
 
 const REPO = 'https://github.com/hesham88/envoy';
+/** The Android companion, downloaded straight from the GitHub release (not our hosting quota). */
+const ANDROID_APK_URL = `${REPO}/releases/download/v0.2.0-android-extension/envoy-android-0.1.0-debug.apk`;
 const src = (path: string, line?: number) => `${REPO}/blob/main/${path}${line ? `#L${line}` : ''}`;
 
 // The measured results file the eval harness writes. Absent until the eval publishes; the page says so.
@@ -454,6 +456,20 @@ export function Landing() {
             <span className="text-[15px] text-uv-muted">
               Free on the Chrome Web Store: paste and send checks on AI chat sites, faces in photos,
               Office files.
+            </span>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-4">
+            {/* The Android companion: a direct download (GitHub release, not our hosting quota)
+                until it is on Google Play. */}
+            <a
+              href={ANDROID_APK_URL}
+              className="rounded-full border-2 border-uv-green px-6 py-2.5 text-[16px] font-semibold text-uv-green hover:bg-uv-green/10"
+            >
+              Download for Android (APK)
+            </a>
+            <span className="text-[15px] text-uv-muted">
+              The Android companion app, about 60 MB, until it is on Google Play. Allow installs from
+              this source when Android asks.
             </span>
           </div>
         </Section>
