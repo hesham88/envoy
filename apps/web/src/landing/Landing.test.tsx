@@ -50,6 +50,14 @@ describe('Landing', () => {
     );
   });
 
+  it('offers the Android companion as a direct download from the GitHub release', () => {
+    render(<Landing />);
+    expect(screen.getByRole('link', { name: 'Download for Android (APK)' })).toHaveAttribute(
+      'href',
+      'https://github.com/hesham88/envoy/releases/download/v0.2.0-android-extension/envoy-android-0.1.0-debug.apk',
+    );
+  });
+
   it('never shows measured numbers without an eval summary', () => {
     render(<Measured summary={null} />);
     expect(screen.queryByRole('table')).toBeNull();
